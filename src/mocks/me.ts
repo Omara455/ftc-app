@@ -1,6 +1,6 @@
 import type { Me } from '@/api/types';
 
-import { myAchievements } from './community';
+import { myAchievements, ref } from './community';
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const DAY = 86_400_000;
@@ -12,8 +12,8 @@ export const meFixture: Me = {
   name: 'عبدالله القحطاني',
   gender: 'male',
   email: 'abdullah@student.ksu.edu.sa',
-  committee: { id: 1, key: 'tech', name: 'التقنية' },
-  role: 'عضو',
+  committee: ref('التقنية'),
+  role: 'member',
   bio: 'أطوّر تطبيقات الجوال، وأحب الهاكاثونات.',
   photoUrl: null,
   league: 'silver',
@@ -22,9 +22,14 @@ export const meFixture: Me = {
   tasksDone: 6,
   achievements: myAchievements,
   recentActivity: [
-    { type: 'task_approved', text: 'اعتُمدت مهمة تصميم بطاقة FTC Talks', at: ago(DAY), hours: 3 },
-    { type: 'task_joined', text: 'انضممت لمهمة توثيق مسارات الواجهة', at: ago(2 * DAY) },
-    { type: 'league_up', text: 'وصلت للمستوى الفضي', at: ago(7 * DAY), league: 'silver' },
+    // No `text`: the app writes the sentence. No league history on the portal.
+    {
+      type: 'task_approved',
+      at: ago(DAY),
+      task: { id: 201, title: 'تصميم بطاقة FTC Talks' },
+      hours: 3,
+    },
+    { type: 'task_joined', at: ago(2 * DAY), task: { id: 101, title: 'توثيق مسارات الواجهة' } },
   ],
 };
 

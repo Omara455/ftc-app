@@ -1,4 +1,6 @@
 // Screen 22: committee — hero, leaders, members sorted by league. Never hours.
+// Addressed by the committee's Arabic name (`[id]` = CommitteeRef.id). The portal has no
+// committee description, so the hero is the label and the count (M8).
 // The tab bar stays visible here (as in the artboard).
 import { router, useLocalSearchParams } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -12,7 +14,6 @@ import { TAB_BAR_SPACE } from '@/components/TabScreen';
 import { Txt } from '@/components/Txt';
 import { committeeLook, LeaderCard, MemberRow } from '@/features/community/parts';
 import { ar } from '@/i18n/ar';
-import { isolateLatin } from '@/i18n/bidi';
 import { membersLabel } from '@/i18n/format';
 import { useScreenInsets } from '@/lib/insets';
 import { useIsOffline } from '@/lib/network';
@@ -20,7 +21,7 @@ import { color, radius, space, tint } from '@/theme/tokens';
 
 export default function CommitteePage() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const query = useCommittee(Number(id));
+  const query = useCommittee(id ?? '');
   const meId = useMe().data?.id;
   const offline = useIsOffline();
   const banner = useOfflineBanner(query);
@@ -61,8 +62,8 @@ export default function CommitteePage() {
 }
 
 function Body({ c, meId }: { c: CommitteeDetail; meId?: number }) {
-  const look = committeeLook(c.key);
-  const tech = c.key === 'tech';
+  const look = committeeLook(c.name);
+  const tech = c.name === 'التقنية';
   return (
     <>
       <View style={[styles.hero, c.isMine ? styles.heroMine : styles.heroPlain]}>
@@ -74,7 +75,7 @@ function Body({ c, meId }: { c: CommitteeDetail; meId?: number }) {
           </View>
           <View style={styles.flex}>
             <Txt size={21} leading={1.4} weight="extrabold" accessibilityRole="header">
-              {c.title}
+              {c.label}
             </Txt>
             <Txt variant="meta" weight="regular" color={color.inkSecondary}>
               {c.isMine
@@ -83,9 +84,6 @@ function Body({ c, meId }: { c: CommitteeDetail; meId?: number }) {
             </Txt>
           </View>
         </View>
-        <Txt size={14} leading={1.8} weight="regular" color={color.inkSecondary}>
-          {isolateLatin(c.description)}
-        </Txt>
       </View>
 
       {c.leaders.length > 0 ? (

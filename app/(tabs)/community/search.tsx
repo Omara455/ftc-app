@@ -11,7 +11,7 @@ import { ListSkeleton, useOfflineBanner } from '@/components/QueryState';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { TextField } from '@/components/TextField';
 import { Txt } from '@/components/Txt';
-import { MemberRow } from '@/features/community/parts';
+import { MemberRow, memberRole } from '@/features/community/parts';
 import { ar } from '@/i18n/ar';
 import { membersLabel } from '@/i18n/format';
 import { matchIndex } from '@/lib/arabic';
@@ -85,7 +85,7 @@ export default function Search() {
                     member={m}
                     first={i === 0}
                     trailing="chevron"
-                    sub={`${m.committee.name} · ${m.role}`}
+                    sub={[m.committee?.name, memberRole(m)].filter(Boolean).join(' · ')}
                     name={<HighlightedName member={m} q={q} />}
                     onPress={() => router.push(`/community/member/${m.id}`)}
                   />

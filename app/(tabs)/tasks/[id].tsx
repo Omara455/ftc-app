@@ -31,15 +31,16 @@ import { Stepper } from '@/components/Stepper';
 import { flags } from '@/config/flags';
 import {
   buildSteps,
+  CancelledBanner,
   DescriptionCard,
   DetailSkeleton,
   EventLine,
-  eventOver,
   isEventTask,
   JoinedSection,
   JoinedToast,
   JoinedWithMeSection,
   PeopleSection,
+  reviewerName,
   ReturnNoteCard,
   SubmissionCard,
   SubmittedBanner,
@@ -49,7 +50,7 @@ import { JoinSheet } from '@/features/tasks/sheets/JoinSheet';
 import { LeaveSheet } from '@/features/tasks/sheets/LeaveSheet';
 import { SubmitSheet } from '@/features/tasks/sheets/SubmitSheet';
 import { ar } from '@/i18n/ar';
-import { ago, dayMonth, timeRange, weekday } from '@/i18n/dates';
+import { ago, dayMonth, daysUntil, timeRange, weekday } from '@/i18n/dates';
 import { firstName, hoursLabel } from '@/i18n/format';
 import { useScreenInsets } from '@/lib/insets';
 import { useTaskFlash } from '@/lib/flash';
@@ -133,8 +134,18 @@ function Body({ task, joined }: { task: Task; joined: boolean }) {
   const stepper = steps ? <Stepper title={t.path} {...steps} /> : null;
   const toast = joined && task.myState === 'working' ? <JoinedToast /> : null;
 
-  // 09: an event task I've joined, before the event
-  if (task.myState === 'working' && isEventTask(task) && !eventOver(task)) {
+  // Cancelled (it can still be in «مهامي»): say so, no actions (Cta returns null)
+  const cancelled = task.status === 'cancelled' ? <CancelledBanner /> : null;
+
+  // 09: an event task I've joined, before the event (the CTA follows canSubmit: the portal
+  // has no "submit only after the event" rule)
+  if (
+    task.myState === 'working' &&
+    !cancelled &&
+    isEventTask(task) &&
+    task.deadline &&
+    daysUntil(task.deadline) >= 0
+  ) {
     return (
       <>
         {toast}
@@ -144,7 +155,7 @@ function Body({ task, joined }: { task: Task; joined: boolean }) {
         </View>
         {stepper}
         <JoinedWithMeSection task={task} />
-        <DescriptionCard text={task.description} />
+        {task.description ? <DescriptionCard text={task.description} /> : null}
       </>
     );
   }
@@ -153,14 +164,20 @@ function Body({ task, joined }: { task: Task; joined: boolean }) {
     case null: // 07 available
       return (
         <>
+          {cancelled}
           <TaskHeading task={task} showCreator />
           <InfoGrid>
-            <InfoTile icon={Clock} label={t.hours} value={hoursLabel(task.hours)} />
-            <InfoTile
-              icon={Calendar}
-              label={weekday(task.deadline)}
-              value={dayMonth(task.deadline)}
-            />
+            {/* hours: null once others took the task, or not set yet */}
+            {task.hours != null ? (
+              <InfoTile icon={Clock} label={t.hours} value={hoursLabel(task.hours)} />
+            ) : null}
+            {task.deadline ? (
+              <InfoTile
+                icon={Calendar}
+                label={weekday(task.deadline)}
+                value={dayMonth(task.deadline)}
+              />
+            ) : null}
             {task.timeFrom ? (
               <InfoTile
                 icon={Hourglass}
@@ -172,45 +189,55 @@ function Body({ task, joined }: { task: Task; joined: boolean }) {
               <InfoTile icon={MapPin} label={t.place} value={task.location} />
             ) : null}
           </InfoGrid>
-          <DescriptionCard text={task.description} />
+          {task.description ? <DescriptionCard text={task.description} /> : null}
           <JoinedSection task={task} />
         </>
       );
     case 'working': // 10
       return (
         <>
-          {toast}
+          {cancelled ?? toast}
           <TaskHeading task={task} showCreator />
           <InfoGrid>
-            <InfoTile icon={Clock} label={t.hours} value={hoursLabel(task.hours)} />
-            <InfoTile
-              icon={Calendar}
-              tone={hue.amber.base}
-              label={t.deadline}
-              value={dayMonth(task.deadline)}
-            />
+            {task.hours != null ? (
+              <InfoTile icon={Clock} label={t.hours} value={hoursLabel(task.hours)} />
+            ) : null}
+            {task.deadline ? (
+              <InfoTile
+                icon={Calendar}
+                tone={hue.amber.base}
+                label={t.deadline}
+                value={dayMonth(task.deadline)}
+              />
+            ) : null}
             {task.location ? (
               <InfoTile icon={MapPin} label={t.place} value={task.location} />
             ) : null}
-            {task.contact ? (
+            {task.contact?.name ? (
               <InfoTile
                 icon={Phone}
                 tone={hue.green.base}
                 label={t.contact}
-                value={task.contact.name}
-                onPress={() => Linking.openURL(`tel:${task.contact?.phone}`)}
+                value={firstName(task.contact.name)}
+                // No number on file → the tile just names who to ask
+                onPress={
+                  task.contact.phone
+                    ? () => Linking.openURL(`tel:${task.contact?.phone}`)
+                    : undefined
+                }
               />
             ) : null}
           </InfoGrid>
           {stepper}
-          <DescriptionCard text={task.description} />
+          {task.description ? <DescriptionCard text={task.description} /> : null}
           <PeopleSection task={task} />
         </>
       );
     case 'submitted': // 12
       return (
         <>
-          <SubmittedBanner reviewer={firstName(task.creator.name)} gender={task.creator.gender} />
+          {cancelled}
+          <SubmittedBanner reviewer={reviewerName(task)} gender={task.creator?.gender ?? null} />
           <TaskHeading task={task} showCreator={false} />
           {stepper}
           <SubmissionCard task={task} />
@@ -219,6 +246,7 @@ function Body({ task, joined }: { task: Task; joined: boolean }) {
     case 'returned': // 13
       return (
         <>
+          {cancelled}
           <TaskHeading task={task} showCreator={false} />
           <ReturnNoteCard task={task} />
           {stepper}
@@ -246,7 +274,7 @@ type CtaProps = {
 
 /** Sticky actions per state (Phase 2). Returns null when there's nothing to do. */
 function Cta({ task, offline, onJoin, onSubmit, onLeave }: CtaProps) {
-  if (!flags.writes) return null;
+  if (!flags.writes || task.status === 'cancelled') return null;
   switch (task.myState) {
     case null:
       return task.canClaim ? (
@@ -255,8 +283,7 @@ function Cta({ task, offline, onJoin, onSubmit, onLeave }: CtaProps) {
         </StickyBar>
       ) : null;
     case 'working': {
-      // 09: an event task can't be submitted before the event
-      const waiting = !task.canSubmit && isEventTask(task) && !eventOver(task);
+      // Follows canSubmit (an ongoing task is never handed in itself)
       const first = task.canSubmit ? (
         <Button
           label={t.submit}
@@ -265,8 +292,6 @@ function Cta({ task, offline, onJoin, onSubmit, onLeave }: CtaProps) {
           onPress={onSubmit}
           style={styles.flex}
         />
-      ) : waiting ? (
-        <Button label={t.submitAfterEvent} variant="waiting" style={styles.flex} />
       ) : null;
       return first || task.canLeave ? (
         <StickyBar row>

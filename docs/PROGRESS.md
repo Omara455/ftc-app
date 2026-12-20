@@ -2,7 +2,7 @@
 
 **Read this first in a new session**, after `CLAUDE.md`. It records what's built, every decision the project owner has approved, what's still open, and what comes next. Keep it up to date at the end of every milestone.
 
-Last updated: 2026-11-19. **Development paused** after M7 (PR #8 merged) until the device check and the portal API (see §5).
+Last updated: 2026-12-20. Development resumed: the portal built the Phase 1 API, and M8 aligns the app with it (`m8-api-alignment`, PR #10 open, not merged). The device check is still open.
 
 ---
 
@@ -18,7 +18,7 @@ Last updated: 2026-11-19. **Development paused** after M7 (PR #8 merged) until t
 | **M5 Writes (Phase 2)** | 08, 09, 11, 14, 28 | #5, #6 | ✅ merged |
 | M6 Notifications (Phase 2) | 05 (`POST /devices`), 17, 27 toggles | #7 | ✅ merged |
 | M7 Release readiness | a11y, Sentry, EAS, `docs/RELEASE.md`, 27 blocked-permission row | #8 | ✅ merged |
-| ⏸ **Paused** | until the device check and the portal API (§5) | — | — |
+| **M8 API alignment** | the portal's API as built: 30 changes across all screens | #10 | **in review** |
 
 Phase 1 release (PLAN.md) means an internal TestFlight / APK through EAS against `/api/mobile/v1` on staging. The Phase 1 screens are all built. That release needs the portal team's API (see §4) and an on-device check.
 
@@ -26,8 +26,11 @@ Phase 1 release (PLAN.md) means an internal TestFlight / APK through EAS against
 
 ### What exists
 - **Stack:** Expo SDK 58 (RN 0.88, React 19.3), Expo Router with typed routes, TanStack Query (persisted to AsyncStorage), lucide-react-native, Cairo, @gorhom/bottom-sheet, react-native-reanimated 4. Every route's file is listed in `CLAUDE.md`'s layout; `notifications` doesn't exist yet. M5 added `expo-image-picker` and `expo-document-picker`.
-- **API layer:** `src/api/` holds the client (Bearer token, global logout on 401, Laravel 422 → field errors, 429/409/403/network kinds), the endpoints, the types, the query keys and the hooks.
-- **Mock mode:** an empty `EXPO_PUBLIC_API_BASE_URL` serves `src/api/mock.ts`, which uses the fixtures in `src/mocks/`.
+- **API layer:** `src/api/` holds the client (Bearer token, global logout on 401 and on a ban 403, Laravel 422 → field errors, 429/409/403/network kinds), the endpoints, the types, the query keys and the hooks.
+- **The contract:** `docs/API.md` is a **copy of the portal's `docs/mobile-api.md`** (FTC-Web), the API as built. Phase 1 (read) is built on the portal; Phase 2 (writes, notifications) isn't yet. `src/api/types.ts` follows it.
+- **Protected files:** every photo and file URL needs the token: `src/lib/files.ts` (`authedImage` for expo-image, `openFile` downloads with the header and opens the local copy).
+- **Mock mode:** an empty `EXPO_PUBLIC_API_BASE_URL` serves `src/api/mock.ts`, which uses the fixtures in `src/mocks/`, in the portal's shapes (M8): the 15 committees by Arabic name, raw roles, nullable fields, an ongoing / a cancelled / a content task (104, 105, 107), a deleted creator (302) and private hours (303).
+  - `EXPO_PUBLIC_MOCK_SCENARIO=banned` makes every signed-in request a ban 403. Emails starting with `banned` / `pending` are refused at login in the portal's words.
   - Sign in with any email and the password `ftc-portal`. Any other password returns 422; 5 failures in a minute return 429.
   - An email starting with `offline` simulates a network error.
   - `EXPO_PUBLIC_MOCK_SCENARIO=empty|error|deadlines` switches scenarios, and `EXPO_PUBLIC_MOCK_DELAY` sets the response delay.
@@ -37,7 +40,7 @@ Phase 1 release (PLAN.md) means an internal TestFlight / APK through EAS against
 - **Flags:** `src/config/flags.ts`. `writes` and `notifications` are off by default; turn them on with `EXPO_PUBLIC_FLAG_WRITES=1` / `EXPO_PUBLIC_FLAG_NOTIFICATIONS=1`.
 - **Tooling:**
   - `npm run shot` (web screenshot vs artboard)
-  - `npm run smoke` (35-step Playwright E2E against mocks, writes and notifications on, includes the a11y label audit, also in CI)
+  - `npm run smoke` (40-step Playwright E2E against mocks, writes and notifications on, includes the a11y label audit, also in CI)
   - `scripts/generate-icons.mjs`
   - `/dev/kit`
   - CI runs lint, typecheck, prettier and smoke.
@@ -65,7 +68,7 @@ These are settled. Don't re-ask; follow them.
   - `committee.*.text` (+ tech `bg`)
   - shadows: `brandButton` / `sheet` / `banner`
 - **Approved chip label** is `#86EFAC` (green-300).
-- **Committee chips** use the committee colour: text in the lighter shade, background `tint(fg, .14)`; tech uses the brand tint. The projects (`#CBD5E1`) and finance (`#FDE047`) text shades were my pick, as no artboard shows them.
+- **Committee chips** use the committee colour: text in the lighter shade, background `tint(fg, .14)`; tech uses the brand tint. The projects (`#CBD5E1`) and finance (`#FDE047`) text shades were my pick, as no artboard shows them. Colours are keyed by the portal's Arabic name (`committeeStyle()` in tokens, M8).
 
 ### Copy (all strings live in `src/i18n/ar.ts`)
 - **Not in the design, approved:**
@@ -75,7 +78,7 @@ These are settled. Don't re-ask; follow them.
   - Search with no results: «ما لقينا أحد بهالاسم.»
   - Deadline due today: «آخر يوم»; overdue: «متأخرة»
 - **Offline writes notice (screen 19, updated design):** «الانضمام والتسليم يحتاجون اتصال. جرّبهم أول ما يرجع الإنترنت.» There is no offline submit queue; writes are simply locked while offline.
-- **Committee name:** «إدارة المشاريع», as in the design, with the "verify against portal" comment. The owner will confirm the real projects and finance names with the club.
+- **Committee names** come from the portal (M8): 15 committees and teams, flat, by their Arabic names, with the portal's labels («لجنة التقنية», «فريق التصميم», «اللجنة الإعلامية»).
 
 ### Arabic number agreement: everywhere, overriding artboards
 1 → singular, 2 → dual, 3–10 → plural, 11+ → singular (accusative where the grammar needs it). Helpers live in `src/i18n/format.ts`:
@@ -101,10 +104,10 @@ Match the person referred to. Examples already built: «أنشأها / أنشأ�
 - **Phase 2 UI** (join, submit, leave, edit submission, edit profile row, notification toggles, the bell, screen 05) appears only behind its flag. With the flags off, detail screens have no sticky bar.
 - **Task detail** is one screen that switches on `myState`. An approved task shows all 4 stepper steps done, plus the submission (not designed).
 - **More than 3 people joined:** «N من M منضمين» instead of names.
-- **Committee rows:** tapping the row opens the committee; the chevron expands the team chips.
+- **Committee rows:** tapping the row opens the committee. (Teams were expandable chips until M8; the portal lists them as committees of their own.)
 - **«ماراثون المهام» (tasks-25) unlocked icon:** `ListChecks`, amber.
 - **Tab bar:** shown on tab roots and on the committee page (22), hidden on every other pushed screen. It sits 24pt from the bottom (`tabBarBottom`).
-- **Privacy rule 6:** hours appear only on the leaderboard. Smoke checks that committee and member pages never show an hour count.
+- **Privacy rule 6 (the portal's rules, M8):** other members' hours never appear, not even on the leaderboard (names and committees only). Member pages show no bio or achievements either. Smoke checks committee and member pages and the top 10 for hour counts.
 - **Change password (29):** built in M4, ahead of PLAN, because it uses Phase 1 `POST /auth/forgot`. It sends to my own email and closes the sheet.
 - **Biometric login** (merged in M4, not separately reviewed):
   - Turning it on asks once.
@@ -116,9 +119,8 @@ Match the person referred to. Examples already built: «أنشأها / أنشأ�
 - **Sheets are components, not routes:** `src/features/tasks/sheets/{Join,Leave,Submit}Sheet.tsx`, presented from the screen underneath (like Logout and Change password).
 - **09 for event tasks** (`timeFrom` set, event not over) follows its artboard:
   - chips: shared, state, hours (no committee or deadline chip; the date line repeats the date)
-  - stepper: انضممت → الفعالية → التسليم → الاعتماد
   - «المنضمّين  3 من 4» with «أنت، سلمان، ومحمد»
-  - a locked «التسليم بعد الفعالية» while `canSubmit` is false
+  - ~~a locked «التسليم بعد الفعالية»~~ and the «الفعالية» stepper step: removed in M8, the portal has no "submit after the event" rule; the CTA follows `canSubmit`
   - **The description card stays** below (not in the artboard).
   - Non-event tasks get the toast on top of the normal 10 layout.
 - **The toast** shows until you leave the task screen (`src/lib/flash.ts`). Joining from a Tasks card opens the task with the toast.
@@ -215,17 +217,24 @@ All of these are in `docs/API.md` and already returned by the mocks. The owner i
   - `DELETE /devices/{expoPushToken}` on logout (and drop push tokens when the Sanctum token is revoked)
   - push `data`: `{notificationId, type, taskId?}`
   - `Notification.league?` for the league item's colour
+- **M8 (new, after the portal's API as built):**
+  - **A marker on the ban 403**, e.g. `{message, code: 'banned'}`. The app tells a ban from other 403s by the refusal's text today («هذا الحساب موقوف…»), which breaks if the wording changes.
+  - **`PersonRef.committee`**, so the creator line can say «قائد التقنية». Without it the app shows the generic «قائد اللجنة» (a shared task's first committee needn't be the creator's).
 
-When the real API lands, switching should only mean setting `EXPO_PUBLIC_API_BASE_URL`. Check the shapes against `src/api/types.ts`.
+The portal's answers to M3–M6 are in `docs/API.md` ("Changes the mobile app must make"); M8 applied them all.
+
+Switching to the real API means setting `EXPO_PUBLIC_API_BASE_URL` for `preview` (staging) and working through `docs/RELEASE.md` §8.
 
 ---
 
 ## 4. Open items
 
-- [ ] ⏸ **Blocks resuming — device check on Android**, by the owner (`docs/DEVICE.md`, including «Push notifications»). Nothing reported yet.
-- [ ] **Committee names** for projects and finance: to be confirmed with the club.
+- [ ] **Device check on Android**, by the owner (`docs/DEVICE.md`, including «Push notifications»). Nothing reported yet.
 - [ ] **App ids** (owner, with the club): confirm `com.ftcksu.app` for both the Android package and the iOS bundle id before the first release. They can't change afterwards.
-- [ ] ⏸ **Blocks resuming — portal API:** the portal team reviews and implements the M3–M6 API proposals and the `/api/mobile/v1` endpoints (Phase 1 first), on a staging server.
+- [x] ~~Portal API, Phase 1~~: built (2026-12). M8 aligns the app with it.
+- [ ] **Portal API, Phase 2** (writes, notifications): not built yet. Keep `flags.writes` / `flags.notifications` off in production until it is.
+- [ ] **Staging URL** for `preview` builds, then RELEASE.md §8 endpoint by endpoint.
+- [ ] **M8 review:** the choices and copy in §5.
 - [ ] **Push setup:** `eas init` (projectId) and Firebase/FCM credentials, per `docs/DEVICE.md` → «Push notifications». Without them the app can't get a push token.
 - [ ] **Store text and privacy policy** (owner, with the club): finish the Arabic store text (RELEASE.md §4) and the privacy policy draft (§6). **The policy must be reviewed by the club or the university against Saudi Arabia's Personal Data Protection Law (PDPL) before publishing.**
 - [ ] **Club accounts and URLs:** Google Play and Apple developer accounts, Sentry project (DSN), a staging API URL for `preview`, the privacy policy URL, the club contact email, and an App Review demo account (RELEASE.md §2, §4).
@@ -235,21 +244,43 @@ When the real API lands, switching should only mean setting `EXPO_PUBLIC_API_BAS
 
 ---
 
-## 5. ⏸ Paused (since 2026-11-19)
+## 5. M8 in review
 
-**Development is paused** after M7, by the owner's decision. All milestones M0–M7 are merged into `main`. There's no open branch and nothing is half-built.
+**M8 (branch `m8-api-alignment`, PR #10)** applies every item of the portal's "Changes the mobile app must make" (docs/API.md). The choices below are **waiting for the owner's review**. Move them into §2 once approved.
 
-**Resume when both of these happen:**
-1. **Device check** (owner): the Android development build per `docs/DEVICE.md`, including the push section, with findings reported back. Expect native-only fixes: RTL, fonts, sheets, gestures, keyboard over the submit sheet, pickers, biometric login, push.
-2. **Portal API** (portal team): the `/api/mobile/v1` routes exist on a staging server. Then work through `docs/RELEASE.md` §8 endpoint by endpoint, point `preview` at staging, and note every shape difference.
+**Design changes forced by the portal (its rules win):**
+- **Leaderboard (24):** no hours on the podium or ranks 4–10; each person's committee shows where the hours were. Fewer than 3 ranked → rows only. «ترتيبك هالشهر» shows my position and my own month hours, without «… وتدخل العشرة» (that needed the 10th place's hours). Not shown when I'm not ranked (heads, deputies, advisors, admins).
+- **Member profile (23):** no bio or «آخر إنجازاته / 7 من 9» section; no photo for others.
+- **Community (20/22):** 15 committees and teams flat, by label; no team chips or «طالبات وطلاب» badge; the committee page has no description.
+- **09:** no «التسليم بعد الفعالية» or «الفعالية» step; the CTA follows `canSubmit`.
+- **Login (02):** the portal's own messages («البريد الإلكتروني أو كلمة المرور غير صحيحة.», pending, banned) instead of the artboard's sentence.
 
-**When resuming, start by:**
-- Reading this file, then `docs/RELEASE.md` (§2 setup, §3 checklist, §8 API switch).
-- Checking §4 below for what the owner and club have settled since (store text, privacy policy, app ids, accounts).
-- Updating dependencies only if a native rebuild is needed anyway (Expo SDK 58 at the time of pausing).
-- Working on one branch per fix area with a PR, as before.
+**My choices (not in the design):**
+- **Roles:** the API sends the raw role; the app words it with a port of the portal's `roles.js` (`src/i18n/roles.ts`): «قائدة التصميم», «نائب التسويق», «رئيسة النادي», «عضو». The creator line uses the generic «قائد اللجنة» (see the M8 API proposal). **Advisors** («مستشار») get teal with a star.
+- **The 7 new committees' looks:** the colour of the committee they used to sit under (media's teams orange, HR's green, التصميم and «الفعاليات (بنات)» pink), icons Palette, TrendingUp, PenLine, Camera, UserCheck, Building2, PartyPopper.
+- **«مهامي»** shows only tasks still in progress: not cancelled, completed or approved (`mine` has them all).
+- **Ongoing tasks:** a «مهمة مستمرة» chip where the hours were; no stepper, hours or deadline.
+- **Cancelled tasks** (reachable from a notification or a link): «انلغت هالمهمة، وما تحتاج تسوي فيها شي.», no deadline chip, stepper or actions.
+- **Deleted creator:** the reviewer is «القائد» («وصل تسليمك للقائد», «ملاحظة القائد»); no creator line.
+- **Private hours / no deadline:** those tiles, chips and lines are simply left out.
+- **`gender: null`:** a neutral (accent) avatar ring; copy uses the generic masculine form, as the portal does.
+- **Activity (25):** «اعتُمدت مهمة …» / «انضممت لمهمة …» (the artboard's wording), also for assigned tasks.
+- **Tasks subtitle:** «مهام لجنة التقنية» (the portal's label) instead of «مهام اللجنة التقنية».
+- **Submit (11):** the portal's limits; «· حتى 5 م.ب» instead of the design's «10 م.ب»; note optional; send is enabled once anything is filled in (the content, on a content task). iOS photos are picked as JPEG.
+- **Edit profile (28):** bio counter /280; the photo is saved as a ≤1024 px JPEG.
+- **Banned while signed in:** signed out, and the portal's refusal shows on the login screen.
+- **deviceName:** «Pixel 8 · 3f9a2c» (a random id per install), since the portal keeps one token per device name.
+- **Task attachments** (`Task.attachments`) aren't shown: no artboard has them. Should 07 get a section?
+- **New dependencies:** `expo-file-system`, `expo-sharing`, `expo-image-manipulator`.
+- **Copy not in the design, needs sign-off:** «القائد» (fallback reviewer), «انلغت هالمهمة، وما تحتاج تسوي فيها شي.», «مهمة مستمرة», «المحتوى», «خمسة مرفقات بالكثير.», «المرفقات تكون PDF أو صورة PNG أو JPG.», «المرفقات أكبر من 5 ميقا، اختر ملفات أصغر.», «الصورة صغيرة، اختر صورة أكبر.»
+
+**Next:** the device check (`docs/DEVICE.md`), then the staging URL and RELEASE.md §8, and Phase 2 once the portal builds it.
 
 ## 6. Gotchas (learned the hard way)
+
+- **Committee URLs carry Arabic:** `/community/committee/[id]` takes the name, and the address bar shows it percent-encoded. Push with `router.push({ pathname, params })` (the router encodes it) and compare decoded paths in smoke.
+- **Screens stay mounted under the one you opened** (search under a member, 17 under a task): a `getByText(...).first()` can match the hidden one. Use exact text or `locator('visible=true')`.
+- **Backslashes in `node -` heredocs:** template literals eat them (`\.` → `.`), silently breaking regexes. Write regex edits with the Edit tool.
 
 - **Screen 17 lives in the root stack:** opening a task from it keeps 17 mounted underneath, so there are two «رجوع» buttons in the DOM. In smoke, click the visible one (`visibleBack()`).
 
@@ -267,4 +298,4 @@ When the real API lands, switching should only mean setting `EXPO_PUBLIC_API_BAS
 - **gorhom sheets read `paddingBottom` from a plain style object.** Pass `BottomSheetView` `style` and `BottomSheetScrollView` `contentContainerStyle` as one object (no arrays, no `false` entries), and never pass `snapPoints={undefined}`. Otherwise the 34pt bottom padding disappears.
 - **`BottomSheetTextInput` crashes on web** (`currentlyFocusedInput`). `TextField inSheet` uses it on native only.
 - **`npm run shot`** runs `--fill` before `--click`, so it can't type into a sheet; smoke covers that. `--click` can be repeated (applied in order).
-- **Smoke tests:** `scripts/smoke.mjs`, 35 steps, built with `EXPO_PUBLIC_FLAG_WRITES=1` and `EXPO_PUBLIC_FLAG_NOTIFICATIONS=1` (so first login goes through screen 05). Write steps after the first navigate inside the app: a reload resets the mock's write state. The hours-privacy regex is `/\d+\s*ساع|\+\d/`, so achievement names like «خمسون ساعة» are allowed.
+- **Smoke tests:** `scripts/smoke.mjs`, 40 steps, built with `EXPO_PUBLIC_FLAG_WRITES=1` and `EXPO_PUBLIC_FLAG_NOTIFICATIONS=1` (so first login goes through screen 05). Write steps after the first navigate inside the app: a reload resets the mock's write state. The hours-privacy regex is `/\d+\s*ساع|\+\d/`, so achievement names like «خمسون ساعة» are allowed.

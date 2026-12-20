@@ -19,7 +19,23 @@ const MONTHS = [
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DAY = 86_400_000;
 
-const toDate = (d: string | Date) => (typeof d === 'string' ? new Date(d) : d);
+/**
+ * Dates arrive as `YYYY-MM-DD` (deadline, unlockedAt) or ISO timestamps with an offset.
+ * A bare date is a calendar day on the phone, so it's built in local time: `new Date('2026-12-20')`
+ * would be UTC midnight, the previous day west of Greenwich.
+ */
+const toDate = (d: string | Date) => {
+  if (typeof d !== 'string') return d;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(d);
+};
+
+/** End of a `YYYY-MM-DD` day (23:59:59 local), or the timestamp itself. */
+export const endOfDay = (d: string | Date) => {
+  const x = new Date(toDate(d));
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) x.setHours(23, 59, 59, 999);
+  return x;
+};
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /** «19 نوفمبر» */

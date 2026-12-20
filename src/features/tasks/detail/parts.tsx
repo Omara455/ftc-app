@@ -1,6 +1,7 @@
 // Building blocks of the task detail screen (07, 10, 12, 13). The screen picks which
 // blocks to show from `myState` and the `can*` flags (PLAN: one screen, not one per state).
 import {
+  Ban,
   Calendar,
   Check,
   FileText,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
-import type { FileRef, Task } from '@/api/types';
+import type { FileRef, Gender, Task } from '@/api/types';
 import { Avatar } from '@/components/Avatar';
 import { Chip, CommitteeChip, DeadlineChip, SharedChip, StateChip } from '@/components/Chip';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -20,8 +21,10 @@ import { Ltr, Txt } from '@/components/Txt';
 import { deadlineInfo } from '@/features/tasks/deadline';
 import { ar } from '@/i18n/ar';
 import { isolateLatin } from '@/i18n/bidi';
-import { ago, dayAgo, dayMonth, timeRange, weekday, weekdayDayMonth } from '@/i18n/dates';
+import { ago, dayAgo, dayMonth, timeRange, weekdayDayMonth } from '@/i18n/dates';
 import { fileSize, firstName, hoursLabel, hoursUnit, listAnd, seatsLeftLabel } from '@/i18n/format';
+import { roleLabel } from '@/i18n/roles';
+import { openFile } from '@/lib/files';
 import { color, hue, radius, taskState, tint } from '@/theme/tokens';
 
 const t = ar.task;
@@ -38,7 +41,9 @@ export function TaskHeading({
   /** 09: joined event — shared, state and hours chips; the date line below replaces the rest. */
   event?: boolean;
 }) {
-  const deadline = event ? null : deadlineInfo(task.deadline, task.myState);
+  // A cancelled task has no deadline to meet
+  const deadline =
+    event || task.status === 'cancelled' ? null : deadlineInfo(task.deadline, task.myState);
   return (
     <View style={styles.heading}>
       <View style={styles.chips}>
@@ -46,11 +51,14 @@ export function TaskHeading({
         {event
           ? null
           : task.committees.map((c) => (
-              <CommitteeChip key={c.id} label={c.name} committeeKey={c.key} />
+              <CommitteeChip key={c.id} label={c.name} committee={c.name} />
             ))}
         {task.myState ? <StateChip state={task.myState} /> : null}
         {deadline ? <DeadlineChip label={deadline.label} overdue={deadline.overdue} /> : null}
-        {event ? (
+        {task.ongoing ? (
+          <Chip label={t.ongoing} fg={color.inkSecondary} bg={tint(color.inkSoft, 0.14)} />
+        ) : null}
+        {event && task.hours != null ? (
           <Chip
             label={hoursLabel(task.hours)}
             fg={color.highlight}
@@ -63,7 +71,7 @@ export function TaskHeading({
       <Txt size={23} leading={1.45} weight="extrabold" accessibilityRole="header">
         {task.title}
       </Txt>
-      {showCreator ? (
+      {showCreator && task.creator ? (
         <View style={styles.creator}>
           <Avatar gender={task.creator.gender} size={28} />
           <Txt variant="meta" color={color.inkSoft} style={styles.flex}>
@@ -71,7 +79,7 @@ export function TaskHeading({
             <Txt variant="meta" weight="bold" color={color.inkSecondary}>
               {firstName(task.creator.name)}
             </Txt>
-            {` · ${task.creator.role} · ${ago(task.createdAt)}`}
+            {` · ${creatorRole(task)} · ${ago(task.createdAt)}`}
           </Txt>
         </View>
       ) : null}
@@ -81,13 +89,7 @@ export function TaskHeading({
 
 // ── 12: «وصل تسليمك لفيصل» ──────────────────────────────────────────────────
 
-export function SubmittedBanner({
-  reviewer,
-  gender,
-}: {
-  reviewer: string;
-  gender: 'male' | 'female';
-}) {
+export function SubmittedBanner({ reviewer, gender }: { reviewer: string; gender: Gender | null }) {
   return (
     <View accessibilityRole="summary" style={styles.submitted}>
       <View style={styles.submittedIcon}>
@@ -114,13 +116,15 @@ export function ReturnNoteCard({ task }: { task: Task }) {
   return (
     <View style={styles.returned}>
       <View style={styles.returnedTop}>
-        <Avatar gender={task.creator.gender} size={34} />
+        <Avatar gender={task.creator?.gender ?? null} size={34} />
         <View style={styles.flex}>
           <Txt size={14} weight="bold" color={hue.orange.s200}>
-            {t.noteBy(firstName(task.creator.name))}
+            {t.noteBy(reviewerName(task))}
           </Txt>
           <Txt size={12} weight="regular" color={hue.orange.s300}>
-            {sub?.returnedAt ? `${task.creator.role} · ${ago(sub.returnedAt)}` : task.creator.role}
+            {[task.creator ? creatorRole(task) : null, sub?.returnedAt ? ago(sub.returnedAt) : null]
+              .filter(Boolean)
+              .join(' · ')}
           </Txt>
         </View>
         <RotateCcw size={20} color={hue.orange.base} strokeWidth={1.9} />
@@ -144,13 +148,18 @@ export function SubmissionCard({ task, previous }: { task: Task; previous?: bool
           <Txt size={14} weight="bold" accessibilityRole="header">
             {t.previousSubmission}
           </Txt>
-          <Txt size={12} weight="regular" color={color.inkSoft}>
-            {dayMonth(sub.submittedAt)}
-          </Txt>
+          {/* The returned hand-in has no submittedAt on the portal */}
+          {sub.submittedAt ? (
+            <Txt size={12} weight="regular" color={color.inkSoft}>
+              {dayMonth(sub.submittedAt)}
+            </Txt>
+          ) : null}
         </View>
-        <Txt size={13.5} leading={1.75} weight="regular" color={color.inkSecondary}>
-          {isolateLatin(sub.note)}
-        </Txt>
+        {sub.note || sub.content ? (
+          <Txt size={13.5} leading={1.75} weight="regular" color={color.inkSecondary}>
+            {isolateLatin(sub.note ?? sub.content ?? '')}
+          </Txt>
+        ) : null}
       </View>
     );
   }
@@ -160,13 +169,25 @@ export function SubmissionCard({ task, previous }: { task: Task; previous?: bool
         <Txt size={15} weight="bold" accessibilityRole="header">
           {t.yourSubmission}
         </Txt>
-        <Txt size={12} weight="regular" color={color.inkSoft}>
-          {ago(sub.submittedAt)}
-        </Txt>
+        {sub.submittedAt ? (
+          <Txt size={12} weight="regular" color={color.inkSoft}>
+            {ago(sub.submittedAt)}
+          </Txt>
+        ) : null}
       </View>
-      <Txt size={14} leading={1.8} weight="regular" color={color.inkSecondary}>
-        {isolateLatin(sub.note)}
-      </Txt>
+      {sub.note ? (
+        <Txt size={14} leading={1.8} weight="regular" color={color.inkSecondary}>
+          {isolateLatin(sub.note)}
+        </Txt>
+      ) : null}
+      {/* Written content (فريق كتابة المحتوى) */}
+      {sub.content ? (
+        <View style={styles.content}>
+          <Txt size={14} leading={1.8} weight="regular" color={color.ink}>
+            {sub.content}
+          </Txt>
+        </View>
+      ) : null}
       {sub.link || sub.files.length ? (
         <View style={styles.gap8}>
           {sub.link ? <LinkRow link={sub.link} /> : null}
@@ -206,7 +227,8 @@ function FileRow({ file }: { file: FileRef }) {
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => Linking.openURL(file.url)}
+      // Protected file: downloaded with the token, then opened (src/lib/files.ts)
+      onPress={() => void openFile(file).catch(() => undefined)}
       style={styles.attachment}
     >
       <FileText size={15} color={color.accent} strokeWidth={1.9} />
@@ -309,6 +331,25 @@ export function JoinedWithMeSection({ task }: { task: Task }) {
 
 // ── 09: green «انضممت للمهمة، بالتوفيق!» toast ──────────────────────────────
 
+// ── Cancelled task (status: 'cancelled'; not in the design, M8) ─────────────
+
+export function CancelledBanner() {
+  return (
+    <View accessibilityRole="summary" style={styles.cancelled}>
+      <Ban size={18} color={color.inkSoft} strokeWidth={1.9} />
+      <Txt
+        size={13.5}
+        leading={1.7}
+        weight="semibold"
+        color={color.inkSecondary}
+        style={styles.flex}
+      >
+        {t.cancelled}
+      </Txt>
+    </View>
+  );
+}
+
 export function JoinedToast() {
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.toast}>
@@ -331,7 +372,7 @@ export function JoinedToast() {
 
 export function EventLine({ task }: { task: Task }) {
   const parts = [
-    weekdayDayMonth(task.deadline),
+    task.deadline ? weekdayDayMonth(task.deadline) : null,
     timeRange(task.timeFrom, task.timeTo),
     task.location,
   ].filter(Boolean);
@@ -345,11 +386,20 @@ export function EventLine({ task }: { task: Task }) {
   );
 }
 
-/** An event task has a time slot; its deadline is the event date. */
-export const isEventTask = (task: Task) => task.timeFrom != null;
-/** The event is over (its deadline is the event's end), so the work can be submitted. */
-export const eventOver = (task: Task, now = new Date()) =>
-  now.getTime() >= new Date(task.deadline).getTime();
+/** An event task has a time slot; its deadline is the event's date (09 layout). */
+export const isEventTask = (task: Task) => task.timeFrom != null && task.deadline != null;
+
+/** Who reviews my hand-in: the task's creator, or «القائد» if their account was deleted. */
+export const reviewerName = (task: Task) =>
+  task.creator ? firstName(task.creator.name) : t.leader;
+
+/**
+ * The creator's role the portal's way. PersonRef carries no committee, and a shared task's first
+ * committee needn't be theirs, so it's the generic form: «قائد اللجنة», «نائبة القائد»
+ * (M8 proposal: PersonRef.committee → «قائد التقنية»).
+ */
+const creatorRole = (task: Task) =>
+  task.creator ? roleLabel(task.creator.role, null, task.creator.gender) : '';
 
 // ── 10: «المنضمّين · 2» list (states, never hours) ──────────────────────────
 
@@ -405,32 +455,15 @@ export function buildSteps(task: Task): { steps: Step[]; currentTone: string } |
   };
   const approve = (status: Step['status'], when?: string): Step => ({
     label: t.stepApprove,
-    sub: when ? dayMonth(when) : plusHours(task.hours),
+    sub: when ? dayMonth(when) : task.hours != null ? plusHours(task.hours) : '',
     status,
   });
+  // A big ongoing task is never handed in itself, and a cancelled one goes nowhere: no path
+  if (task.ongoing || task.status === 'cancelled') return null;
+  const submittedOn = (fmt: (d: string) => string) =>
+    sub?.submittedAt ? fmt(sub.submittedAt) : '';
   switch (task.myState) {
     case 'working':
-      // 09: an event task waits for the event before it can be submitted
-      if (isEventTask(task)) {
-        const over = eventOver(task);
-        return {
-          currentTone: color.highlight,
-          steps: [
-            joined,
-            {
-              label: t.stepEvent,
-              sub: over ? dayMonth(task.deadline) : weekday(task.deadline),
-              status: over ? 'done' : 'current',
-            },
-            {
-              label: t.stepSubmit,
-              sub: over ? t.yourTurn : t.afterIt,
-              status: over ? 'current' : 'future',
-            },
-            approve('future'),
-          ],
-        };
-      }
       return {
         currentTone: color.highlight,
         steps: [
@@ -445,10 +478,10 @@ export function buildSteps(task: Task): { steps: Step[]; currentTone: string } |
         currentTone: hue.amber.base,
         steps: [
           joined,
-          { label: t.stepSubmitted, sub: sub ? ago(sub.submittedAt) : '', status: 'done' },
+          { label: t.stepSubmitted, sub: submittedOn(ago), status: 'done' },
           {
             label: t.stepReview,
-            sub: t.withReviewer(firstName(task.creator.name)),
+            sub: t.withReviewer(reviewerName(task)),
             status: 'current',
           },
           approve('future'),
@@ -459,7 +492,7 @@ export function buildSteps(task: Task): { steps: Step[]; currentTone: string } |
         currentTone: color.highlight,
         steps: [
           joined,
-          { label: t.stepSubmitted, sub: sub ? dayMonth(sub.submittedAt) : '', status: 'done' },
+          { label: t.stepSubmitted, sub: submittedOn(dayMonth), status: 'done' },
           {
             label: t.stepReturned,
             sub: sub?.returnedAt ? dayAgo(sub.returnedAt) : '',
@@ -474,8 +507,8 @@ export function buildSteps(task: Task): { steps: Step[]; currentTone: string } |
         currentTone: color.highlight,
         steps: [
           joined,
-          { label: t.stepSubmitted, sub: sub ? dayMonth(sub.submittedAt) : '', status: 'done' },
-          { label: t.stepReview, sub: firstName(task.creator.name), status: 'done' },
+          { label: t.stepSubmitted, sub: submittedOn(dayMonth), status: 'done' },
+          { label: t.stepReview, sub: reviewerName(task), status: 'done' },
           approve('done', sub?.approvedAt ?? undefined),
         ],
       };
@@ -528,6 +561,18 @@ const styles = StyleSheet.create({
   gap10: { gap: 10 },
   gap16: { gap: 16 },
   heading: { gap: 8 },
+  content: { padding: 12, borderRadius: 12, backgroundColor: color.bg },
+  cancelled: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+  },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',

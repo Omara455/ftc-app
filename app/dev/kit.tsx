@@ -246,7 +246,7 @@ function KitPage() {
           />
           <AvailableTaskCard
             title={kit.available2.title}
-            committee={{ name: kit.available2.committee, key: 'tech' }}
+            committee={{ name: kit.available2.committee }}
             hours={hoursLabel(kit.available2.hours)}
           />
         </Section>

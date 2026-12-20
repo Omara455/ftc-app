@@ -9,6 +9,8 @@
 //   EXPO_PUBLIC_MOCK_SCENARIO=empty → no tasks at all (screen 15)
 //   EXPO_PUBLIC_MOCK_SCENARIO=error → GET /tasks* answers 500 (error state)
 //   EXPO_PUBLIC_MOCK_SCENARIO=deadlines → task 101 due today, task 102 overdue
+//   EXPO_PUBLIC_MOCK_SCENARIO=banned → every signed-in request answers 403 (banned member)
+//   email starting with `banned` / `pending` → login refused in the portal's words
 //   EXPO_PUBLIC_MOCK_DELAY=ms     → response delay (default 450)
 //   writes (claim / leave / submit / PATCH /me) change in-memory state until the app reloads;
 //   a second claim on a joined or full task answers 409.
@@ -58,6 +60,15 @@ const DELAY = Number(process.env.EXPO_PUBLIC_MOCK_DELAY ?? 450);
 const SCENARIO = process.env.EXPO_PUBLIC_MOCK_SCENARIO ?? 'default';
 const failedLogins: number[] = [];
 
+// The portal's own words (LoginRules, EnsureNotBanned::REFUSAL)
+const WRONG_CREDENTIALS = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+const PENDING = 'لم يتم تفعيل الحساب بعد. تحقق من رابط التفعيل المرسل إليك.';
+export const BANNED = 'هذا الحساب موقوف، وسببه عند إدارة النادي.';
+const refused = (message: string): MockResponse => ({
+  status: 422,
+  json: { message, errors: { email: [message] } },
+});
+
 const ok = (json: unknown = null, status = 200): MockResponse => ({ status, json });
 const unauthenticated = (): MockResponse => ({
   status: 401,
@@ -69,21 +80,21 @@ const notFound = (route: string): MockResponse => ({
 });
 
 // «آخر يوم» / «متأخرة» scenario: shift two deadlines without touching the fixtures.
+// Deadlines are YYYY-MM-DD (the whole day).
 function shiftedDeadline(id: number): string | null {
   if (SCENARIO !== 'deadlines') return null;
   const d = new Date();
-  if (id === 101)
-    d.setHours(23, 59, 0, 0); // due later today
-  else if (id === 102)
+  if (id === 102)
     d.setDate(d.getDate() - 1); // yesterday
-  else return null;
-  return d.toISOString();
+  else if (id !== 101) return null; // 101: due today
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
 }
-function withDeadline<T extends { id: number; deadline: string }>(t: T): T {
+function withDeadline<T extends { id: number; deadline: string | null }>(t: T): T {
   const deadline = shiftedDeadline(t.id);
   return deadline ? { ...t, deadline } : t;
 }
-function withDeadlines<T extends { mine: { id: number; deadline: string }[] }>(r: T): T {
+function withDeadlines<T extends { mine: { id: number; deadline: string | null }[] }>(r: T): T {
   return { ...r, mine: r.mine.map(withDeadline) };
 }
 
@@ -108,15 +119,12 @@ export async function mockFetch(
       const now = Date.now();
       while (failedLogins.length && now - failedLogins[0] > 60_000) failedLogins.shift();
       if (failedLogins.length >= 5) return { status: 429, json: { message: 'Too Many Attempts.' } };
+      // Every refusal is a 422 under email, in the portal's words (API.md, change 28)
+      if (b.email?.startsWith('banned')) return refused(BANNED);
+      if (b.email?.startsWith('pending')) return refused(PENDING);
       if (b.password !== MOCK_PASSWORD) {
         failedLogins.push(now);
-        return {
-          status: 422,
-          json: {
-            message: 'These credentials do not match our records.',
-            errors: { email: ['These credentials do not match our records.'] },
-          },
-        };
+        return refused(WRONG_CREDENTIALS);
       }
       return ok({ token: MOCK_TOKEN, user: { ...currentMe(), email: b.email || meFixture.email } });
     }
@@ -127,6 +135,10 @@ export async function mockFetch(
 
   // Everything else needs the token
   if (token !== MOCK_TOKEN) return unauthenticated();
+  // A member banned while signed in: every request answers 403 with the refusal (change 29)
+  if (SCENARIO === 'banned' && route !== 'POST /auth/logout' && method !== 'DELETE') {
+    return { status: 403, json: { message: BANNED } };
+  }
   if (SCENARIO === 'error' && pathname.startsWith('/tasks')) {
     return { status: 500, json: { message: 'Mock server error' } };
   }
@@ -140,10 +152,10 @@ export async function mockFetch(
       // PATCH /me sent as POST + _method=PATCH (multipart)
       const input = body as ProfileInput;
       const bio = input.bio.trim();
-      if (bio.length > 160)
+      if (bio.length > 280)
         return {
           status: 422,
-          json: { message: 'Invalid.', errors: { bio: ['النبذة أطول من 160 حرف.'] } },
+          json: { message: 'Invalid.', errors: { bio: ['النبذة أطول من 280 حرف.'] } },
         };
       profile = { bio: bio || null, photoUrl: input.photo ? input.photo.uri : profile.photoUrl };
       return ok(currentMe());
@@ -179,10 +191,15 @@ export async function mockFetch(
   }
   if (method === 'DELETE' && pathname.startsWith('/devices/')) return ok(null, 204);
 
-  const byId = /^GET \/(committees|members)\/(\d+)$/.exec(route);
-  if (byId) {
-    const id = Number(byId[2]);
-    const found = byId[1] === 'committees' ? committeeFixture(id) : memberFixture(id);
+  // GET /committees/{name}: the Arabic name, URL-encoded
+  const committeeMatch = /^GET \/committees\/(.+)$/.exec(route);
+  if (committeeMatch) {
+    const found = committeeFixture(decodeURIComponent(committeeMatch[1]));
+    return found ? ok(found) : { status: 404, json: { message: 'Not found.' } };
+  }
+  const memberMatch = /^GET \/members\/(\d+)$/.exec(route);
+  if (memberMatch) {
+    const found = memberFixture(Number(memberMatch[1]));
     return found ? ok(found) : { status: 404, json: { message: 'Not found.' } };
   }
 
@@ -195,6 +212,7 @@ export async function mockFetch(
     return submitTask(id, {
       note: input.note,
       link: input.link,
+      content: input.content,
       keepFiles: input.keepFiles,
       // A real upload returns a server URL; the mock keeps the local one.
       files: input.files.map((f) => ({ name: f.name, size: f.size, url: f.uri })),

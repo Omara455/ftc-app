@@ -195,24 +195,26 @@ Optional: a short Arabic caption above each screenshot (e.g. «كل مهامك �
 
 ## 8. Switching to the real API
 
-Switching means one variable: set `EXPO_PUBLIC_API_BASE_URL`. First for `preview` (staging), and only after this checklist passes, for `production`. Use a real test account. Compare each response with `src/api/types.ts` (the source of truth in the app), and note every difference for the portal team.
+Switching means one variable: set `EXPO_PUBLIC_API_BASE_URL`. First for `preview` (staging), and only after this checklist passes, for `production`. Use a real test account. Compare each response with `src/api/types.ts`, which follows `docs/API.md` (the portal's API as built, aligned in M8), and note every difference for the portal team.
 
 **General (check once)**
 - [ ] HTTPS only, and `Accept: application/json` gets JSON errors, never HTML redirects.
 - [ ] Laravel error shapes:
   - `422` → `{message, errors{field:[…]}}`
-  - `401` on an expired or revoked token → the app logs out
-  - `403`, `409`, `429` as documented
-- [ ] Dates are ISO 8601 **with a timezone offset**. Deadlines land on the right Riyadh day («آخر يوم» / «متأخرة» flip at midnight local time).
+  - `401` on an expired, revoked or replaced token → the app signs out silently
+  - `403` with the ban refusal («هذا الحساب موقوف…») → signed out, the message on the login screen
+  - other `403`s, `409`, `429` as documented
+- [ ] Timestamps are ISO 8601 **with an offset**; `deadline` and `unlockedAt` are `YYYY-MM-DD` and land on the right day («آخر يوم» / «متأخرة» flip at midnight local time).
+- [ ] Every file and photo URL (`photoUrl`, `FileRef.url`) loads **with the token** (`Authorization: Bearer`), and fails without it. A new photo shows at once (the `?v=` changes).
 - [ ] Keys are camelCase. Arabic text arrives as UTF-8 (no escaped `\u` surprises in names).
 - [ ] Rate limits: `throttle:5,1` on login/forgot, `60,1` elsewhere. Normal use (pull to refresh, opening tabs) never hits 429.
 - [ ] Bump `buster` in `src/api/queryClient.ts` if any shape differs from the mocks, so old caches aren't read with new code.
 
 **Phase 1 (read)**
-- [ ] `POST /auth/login`: right credentials → `{token, user: Me}`. Wrong → 422 (banner «البريد أو كلمة المرور غير صحيحة»). 6 tries → 429. The token name shows the device name in the portal.
+- [ ] `POST /auth/login`: right credentials → `{token, user: Me}`. Wrong, pending and banned accounts → 422, and the banner shows the portal's own message. 6 tries → 429. The token name shows the device name plus the install id («Pixel 8 · 3f9a2c»); two phones with the same name keep separate tokens.
 - [ ] `POST /auth/logout`: 204, and the token stops working (next call 401).
 - [ ] `POST /auth/forgot`: 204 for any email (no account enumeration). The portal's reset email arrives. Throttled at 5/min.
-- [ ] `GET /me`: every `Me` field, including `gender`, `committee {id,key,name}`, `role`, `league`, `termHours`, `pendingHours`, `tasksDone`, `achievements`, and typed `recentActivity` (M4).
+- [ ] `GET /me`: every `Me` field, including `gender` (may be null), `committee {id,name,label}` (null for admins, the president and vice), raw `role`, `league`, `termHours`, `pendingHours`, `tasksDone`, `achievements`, and `recentActivity` (`task_approved` / `task_joined`, no text).
 - [ ] `GET /tasks`: `mine` / `available` / `stats`. Each `TaskSummary` has the M3 fields (`location`, `timeFrom`, `timeTo`, `creator` + gender, `submittedAt`, `people` id + gender). `available` only has my committee's open tasks.
 - [ ] `GET /tasks/history?scope=term|all`: the totals match the portal.
 - [ ] `GET /tasks/{id}` in each state (null, working, submitted, returned, approved):
@@ -221,10 +223,10 @@ Switching means one variable: set `EXPO_PUBLIC_API_BASE_URL`. First for `preview
   - `contact` only for joined members
   - `myJoinedAt`, `createdAt`
 - [ ] `GET /community`: counts, `leadership` with `roleKind`, `committees` with `title`, `mixed`, `isMine`, `teams`.
-- [ ] `GET /members?q=`: Arabic folding (أ/إ/آ→ا, ة→ه, ى→ي), partial matches, **no hours in the payload**.
-- [ ] `GET /committees/{id}`: members sorted by league, **no hours**.
-- [ ] `GET /members/{id}`: `bio`, latest 3 `achievements`, `achievementsUnlocked/Total`, **no hours, no contact data**.
-- [ ] `GET /leaderboard`: top 10 of the month with hours, `myPosition` / `inRanking` when I'm outside the top 10, `hoursToNext` and `nextLeague` at the diamond edge (null).
+- [ ] `GET /members?q=`: Arabic folding (أ/إ/آ/ٱ→ا, ى/ئ→ي, ؤ→و, ة→ه), partial matches, **no hours in the payload**.
+- [ ] `GET /committees/{name}` (Arabic, URL-encoded, e.g. «الفعاليات (بنات)»): leaders, members sorted by league, **no hours**.
+- [ ] `GET /members/{id}`: a plain `MemberCard`, with **no hours, bio, achievements, email or photo** (a photo on my own card only).
+- [ ] `GET /leaderboard`: `monthlyTop` (≤10, **names and committees only, no hours**), `myPosition` / `inRanking` (false for heads, deputies, advisors and admins), `semester` null before one is set, `hoursToNext` and `nextLeague` null at diamond.
 - [ ] `GET /achievements`: all 9 ids, `progress` / `target` on locked ones, `nearest`.
 
 **Phase 2 (turn a flag on only when all its rows pass)**
@@ -234,10 +236,11 @@ Switching means one variable: set `EXPO_PUBLIC_API_BASE_URL`. First for `preview
   - `POST /tasks/{id}/submit` multipart from a phone:
     - note ≤500
     - `link`
-    - `files[]` with a photo and a PDF, 10 MB limit → 422 above it
+    - `files[]` with a photo and a PDF: at most 5 files, 5 MB in total, PDF/PNG/JPG → 422 otherwise
+    - `content` on a `needsContent` task (required)
     - `keepFiles[]` when editing (M5)
     - The leader sees the submission in the portal. An event task has `canSubmit: false` until it's over.
-  - `POST /me` with `_method=PATCH`: bio ≤160 and photo upload. Any other field is ignored. Returns `Me` with the new `photoUrl`.
+  - `POST /me` with `_method=PATCH`: bio ≤280 and photo upload (the app sends a ≤1024 px JPEG). Any other field is ignored. Returns `Me` with the new `photoUrl`.
 - [ ] Notifications (`EXPO_PUBLIC_FLAG_NOTIFICATIONS`):
   - `POST /devices` stores the token, and `DELETE /devices/{token}` removes it (M6).
   - A test push from the portal for each type carries `data {notificationId, type, taskId?}` and opens the right screen.

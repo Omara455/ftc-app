@@ -1,4 +1,6 @@
-// Screen 23: member profile — league, never hours (privacy rule 6).
+// Screen 23: member profile — league, never hours (privacy rule 6). GET /members/{id} is a
+// plain MemberCard: no bio or achievements (the portal shows those to the member alone), and
+// no photo for anyone but me.
 import { router, useLocalSearchParams } from 'expo-router';
 import { Lock } from 'lucide-react-native';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,10 +13,8 @@ import { Header } from '@/components/Header';
 import { HeroSkeleton, QueryState, useOfflineBanner } from '@/components/QueryState';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { Txt } from '@/components/Txt';
-import { AchievementTile } from '@/features/account/AchievementTile';
-import { roleColor } from '@/features/community/parts';
+import { memberRole, roleColor } from '@/features/community/parts';
 import { ar } from '@/i18n/ar';
-import { isolateLatin } from '@/i18n/bidi';
 import { useScreenInsets } from '@/lib/insets';
 import { useIsOffline } from '@/lib/network';
 import { color, space, tint } from '@/theme/tokens';
@@ -62,48 +62,17 @@ function Body({ m }: { m: MemberDetail }) {
           {m.name}
         </Txt>
         <View style={styles.chips}>
-          <CommitteeChip label={m.committee.name} committeeKey={m.committee.key} />
+          {m.committee ? <CommitteeChip label={m.committee.name} /> : null}
           {m.roleKind === 'member' ? (
-            <RoleChip label={m.role} />
+            <RoleChip label={memberRole(m)} />
           ) : (
-            <Chip label={m.role} fg={roleTone} bg={tint(roleTone, 0.14)} />
+            <Chip label={memberRole(m)} fg={roleTone} bg={tint(roleTone, 0.14)} />
           )}
           <LeagueBadge league={m.league} />
         </View>
-        {m.bio ? (
-          <Txt
-            size={14}
-            leading={1.8}
-            weight="regular"
-            color={color.inkSecondary}
-            align="center"
-            style={styles.bio}
-          >
-            {isolateLatin(m.bio)}
-          </Txt>
-        ) : null}
       </View>
 
-      {m.achievements.length > 0 ? (
-        <>
-          <View style={styles.headRow}>
-            <Txt size={16} weight="bold" accessibilityRole="header">
-              {ar.community.latestAchievements(m.gender)}
-            </Txt>
-            <Txt size={12.5} weight="semibold" color={color.inkSoft}>
-              {ar.account.ofTotal(m.achievementsUnlocked, m.achievementsTotal)}
-            </Txt>
-          </View>
-          <View style={styles.grid}>
-            {m.achievements.slice(0, 3).map((a) => (
-              <View key={a.id} style={styles.cell}>
-                <AchievementTile item={a} variant="profile" />
-              </View>
-            ))}
-          </View>
-        </>
-      ) : null}
-
+      {/* The portal shows a member's bio and achievements to that member alone (M8) */}
       <View style={styles.privacy}>
         <Lock size={17} color={color.inkSoft} strokeWidth={1.9} style={styles.privacyIcon} />
         <Txt size={13} leading={1.7} weight="regular" color={color.inkSoft} style={styles.flex}>

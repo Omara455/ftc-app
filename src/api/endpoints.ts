@@ -2,6 +2,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { keys, storage } from '@/lib/storage';
+
 import { api } from './client';
 import type {
   AchievementsResponse,
@@ -23,14 +25,25 @@ import type {
   TasksResponse,
 } from './types';
 
-/** Token name on the server, so members can tell their devices apart in the portal. */
-const deviceName = () => Constants.deviceName ?? `FTC app (${Platform.OS})`;
+/**
+ * Token name on the server. The portal keeps one token per device name, so it must be unique
+ * per install (two phones both called "iPhone" would sign each other out): the readable name
+ * plus a random id kept for the life of the install, e.g. «Pixel 8 · 3f9a2c».
+ */
+async function deviceName(): Promise<string> {
+  let id = await storage.get(keys.installId);
+  if (!id) {
+    id = Math.random().toString(16).slice(2, 8).padEnd(6, '0');
+    await storage.set(keys.installId, id);
+  }
+  return `${Constants.deviceName ?? `FTC app (${Platform.OS})`} · ${id}`;
+}
 
 export const authApi = {
-  login: (email: string, password: string) =>
+  login: async (email: string, password: string) =>
     api.post<LoginResponse>(
       '/auth/login',
-      { email, password, deviceName: deviceName() },
+      { email, password, deviceName: await deviceName() },
       { auth: false },
     ),
   logout: () => api.post<void>('/auth/logout'),
@@ -70,6 +83,7 @@ export const tasksApi = {
     const form = new FormData();
     form.append('note', input.note);
     if (input.link) form.append('link', input.link);
+    if (input.content != null) form.append('content', input.content);
     input.files.forEach((f) => appendFile(form, 'files[]', f));
     input.keepFiles.forEach((url) => form.append('keepFiles[]', url));
     return api.post<Task>(`/tasks/${id}/submit`, form, { mockBody: input });
@@ -78,7 +92,8 @@ export const tasksApi = {
 
 export const communityApi = {
   get: () => api.get<CommunityResponse>('/community'),
-  committee: (id: number) => api.get<CommitteeDetail>(`/committees/${id}`),
+  /** By the committee's Arabic name: «الفعاليات (بنات)» → /committees/%D8%A7… */
+  committee: (name: string) => api.get<CommitteeDetail>(`/committees/${encodeURIComponent(name)}`),
   member: (id: number) => api.get<MemberDetail>(`/members/${id}`),
   search: (q: string, signal?: AbortSignal) =>
     api.get<MemberCard[]>(`/members?q=${encodeURIComponent(q)}`, { signal }),

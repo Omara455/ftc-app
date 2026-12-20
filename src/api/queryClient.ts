@@ -36,7 +36,8 @@ export const persistOptions = {
   persister,
   maxAge: WEEK,
   // Bump when response shapes change, so an old cache isn't read with new code.
-  buster: 'v1-m4',
+  // m8: the portal's API as built (committee ids are Arabic names, nullable fields…)
+  buster: 'v2-m8',
 };
 
 export const queryKeys = {
@@ -45,7 +46,7 @@ export const queryKeys = {
   task: (id: number) => ['tasks', id] as const,
   history: (scope: HistoryScope) => ['tasks', 'history', scope] as const,
   community: ['community'] as const,
-  committee: (id: number) => ['community', 'committee', id] as const,
+  committee: (name: string) => ['community', 'committee', name] as const,
   member: (id: number) => ['community', 'member', id] as const,
   search: (q: string) => ['community', 'search', q] as const,
   leaderboard: ['leaderboard'] as const,

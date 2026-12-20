@@ -1,5 +1,6 @@
-// Community / leaderboard / achievements fixtures (docs/API.md + M4 proposals).
-// Names and numbers are the sample data from the artboards.
+// Community / leaderboard / achievements fixtures, in the shapes of docs/API.md (the portal's
+// API as built). Committees are the portal's 15 Arabic names, teams listed flat; roles are raw
+// ('head', 'deputy'…); nobody's hours but my own leave the server.
 import type {
   Achievement,
   AchievementsResponse,
@@ -11,143 +12,140 @@ import type {
   League,
   LeaderboardResponse,
   MemberCard,
-  MemberDetail,
   RankRow,
+  Role,
   RoleKind,
 } from '@/api/types';
 
-const ref = (id: number, key: string, name: string): CommitteeRef => ({ id, key, name });
-export const committeesRef = {
-  tech: ref(1, 'tech', 'التقنية'),
-  media: ref(2, 'media', 'الإعلامية'),
-  events: ref(3, 'events', 'الفعاليات'),
-  hr: ref(4, 'hr', 'الموارد البشرية'),
-  innovation: ref(5, 'innovation', 'الابتكار'),
-  pr: ref(6, 'pr', 'العلاقات العامة'),
-  projects: ref(7, 'projects', 'إدارة المشاريع'),
-  finance: ref(8, 'finance', 'المالية'),
-  board: ref(9, 'board', 'مجلس النادي'),
+// The portal's committees (User::COMMITTEES); six of them are teams.
+const TEAMS = ['المقر', 'شؤون الأعضاء', 'التصوير والمونتاج', 'التصميم', 'كتابة المحتوى', 'التسويق'];
+const ADJECTIVE = ['الإعلامية', 'المالية'];
+const label = (name: string) =>
+  ADJECTIVE.includes(name) ? `اللجنة ${name}` : `${TEAMS.includes(name) ? 'فريق' : 'لجنة'} ${name}`;
+export const ref = (name: string): CommitteeRef => ({ id: name, name, label: label(name) });
+
+const KIND: Record<Role, RoleKind> = {
+  member: 'member',
+  head: 'leader',
+  deputy: 'deputy',
+  advisor: 'advisor',
+  admin: 'member',
+  superadmin: 'member',
+  president: 'president',
+  vice_president: 'vice',
 };
-type Key = keyof typeof committeesRef;
 
 let nextId = 100;
 function member(
   name: string,
-  gender: Gender,
-  committee: Key,
-  role: string,
+  gender: Gender | null,
+  committee: string | null,
+  role: Role,
   league: League,
-  roleKind: RoleKind = 'member',
   id = nextId++,
 ): MemberCard {
   return {
     id,
     name,
     gender,
-    committee: committeesRef[committee],
+    committee: committee ? ref(committee) : null,
     role,
     league,
-    photoUrl: null,
-    roleKind,
+    photoUrl: null, // only the viewer's own card carries a photo
+    roleKind: KIND[role],
   };
 }
 
 // The signed-in member (id 1 = meFixture)
-const me = member('عبدالله القحطاني', 'male', 'tech', 'عضو', 'silver', 'member', 1);
+const me = member('عبدالله القحطاني', 'male', 'التقنية', 'member', 'silver', 1);
 
-const lama = member('لمى العتيبي', 'female', 'board', 'رئيسة النادي', 'diamond', 'president');
-const turki = member('تركي العنزي', 'male', 'board', 'نائب الرئيسة', 'platinum', 'vice');
-const faisal = member('فيصل الدوسري', 'male', 'tech', 'القائد', 'platinum', 'leader', 10);
-const sara = member('سارة المطيري', 'female', 'tech', 'نائبة القائد', 'gold', 'deputy');
+// The club's top two have no committee
+const lama = member('لمى العتيبي', 'female', null, 'president', 'diamond');
+const turki = member('تركي العنزي', 'male', null, 'vice_president', 'platinum');
+const faisal = member('فيصل الدوسري', 'male', 'التقنية', 'head', 'platinum', 10);
+const sara = member('سارة المطيري', 'female', 'التقنية', 'deputy', 'gold');
+const advisor = member('د. خالد العمري', 'male', 'التقنية', 'advisor', 'bronze');
 
 const techMembers: MemberCard[] = [
-  member('محمد الشهري', 'male', 'tech', 'عضو', 'platinum'),
-  member('ريم الزهراني', 'female', 'tech', 'عضو', 'gold'),
+  member('محمد الشهري', 'male', 'التقنية', 'member', 'platinum'),
+  member('ريم الزهراني', 'female', 'التقنية', 'member', 'gold'),
   me,
-  member('عبدالعزيز القرني', 'male', 'tech', 'عضو', 'silver'),
-  member('لينا الحربي', 'female', 'tech', 'عضو', 'bronze'),
+  member('عبدالعزيز القرني', 'male', 'التقنية', 'member', 'silver'),
+  // The portal has no gender for some imported accounts
+  member('لين الحربي', null, 'التقنية', 'member', 'bronze'),
 ];
 
-const leaders: Partial<Record<Key, MemberCard>> = {
-  tech: faisal,
-  events: member('نورة الشهري', 'female', 'events', 'القائدة', 'gold', 'leader'),
-  innovation: member('عبدالرحمن السبيعي', 'male', 'innovation', 'القائد', 'gold', 'leader'),
-  media: member('هيفاء القحطاني', 'female', 'media', 'القائدة', 'platinum', 'leader', 11),
-  pr: member('مشاعل العتيبي', 'female', 'pr', 'القائدة', 'silver', 'leader'),
-  hr: member('سلمان الدوسري', 'male', 'hr', 'القائد', 'gold', 'leader'),
-  projects: member('ماجد الغامدي', 'male', 'projects', 'القائد', 'silver', 'leader'),
-  finance: member('دانة الحربي', 'female', 'finance', 'القائدة', 'silver', 'leader'),
+const heads: Record<string, MemberCard> = {
+  التقنية: faisal,
+  الفعاليات: member('سلطان الشهري', 'male', 'الفعاليات', 'head', 'gold'),
+  'الفعاليات (بنات)': member('نورة الشهري', 'female', 'الفعاليات (بنات)', 'head', 'gold'),
+  الابتكار: member('عبدالرحمن السبيعي', 'male', 'الابتكار', 'head', 'gold'),
+  الإعلامية: member('هيفاء القحطاني', 'female', 'الإعلامية', 'head', 'platinum', 11),
+  'العلاقات العامة': member('مشاعل العتيبي', 'female', 'العلاقات العامة', 'head', 'silver'),
+  'الموارد البشرية': member('سلمان الدوسري', 'male', 'الموارد البشرية', 'head', 'gold'),
+  'إدارة المشاريع': member('ماجد الغامدي', 'male', 'إدارة المشاريع', 'head', 'silver'),
+  المالية: member('دانة الحربي', 'female', 'المالية', 'head', 'silver'),
+  التصميم: member('جود الزهراني', 'female', 'التصميم', 'head', 'gold'),
+  التسويق: member('بندر القرني', 'male', 'التسويق', 'head', 'silver'),
+  'كتابة المحتوى': member('أروى السالم', 'female', 'كتابة المحتوى', 'head', 'gold'),
+  'التصوير والمونتاج': member('فهد العنزي', 'male', 'التصوير والمونتاج', 'head', 'silver'),
+  'شؤون الأعضاء': member('رهف المطيري', 'female', 'شؤون الأعضاء', 'head', 'silver'),
+  المقر: member('نايف الشمري', 'male', 'المقر', 'head', 'bronze'),
 };
 
-function committee(
-  key: Key,
-  title: string,
-  membersCount: number,
-  extra: Partial<Committee> = {},
-): Committee {
+function committee(name: string, membersCount: number, extra: Partial<Committee> = {}): Committee {
   return {
-    ...committeesRef[key],
-    title,
+    ...ref(name),
     membersCount,
-    leader: leaders[key] ?? null,
+    leader: heads[name] ?? null,
     deputy: null,
-    teams: [],
     isMine: false,
-    mixed: false,
     ...extra,
   };
 }
 
+// The portal's order (User::COMMITTEES)
 const committees: Committee[] = [
-  committee('tech', 'اللجنة التقنية', 32, { isMine: true, deputy: sara }),
-  committee('events', 'لجنة الفعاليات', 47, { mixed: true }),
-  committee('innovation', 'لجنة الابتكار', 65),
-  committee('media', 'اللجنة الإعلامية', 58, {
-    teams: [
-      { id: 1, name: 'التصميم', membersCount: 18 },
-      { id: 2, name: 'التصوير والمونتاج', membersCount: 10 },
-      { id: 3, name: 'كتابة المحتوى', membersCount: 27 },
-      { id: 4, name: 'التسويق', membersCount: 1 },
-    ],
-  }),
-  committee('pr', 'لجنة العلاقات العامة', 37),
-  committee('hr', 'لجنة الموارد البشرية', 45, {
-    teams: [
-      { id: 5, name: 'شؤون الأعضاء', membersCount: 24 },
-      { id: 6, name: 'التدريب', membersCount: 21 },
-    ],
-  }),
-  committee('projects', 'لجنة إدارة المشاريع', 3),
-  committee('finance', 'اللجنة المالية', 3),
+  committee('الفعاليات', 25),
+  committee('العلاقات العامة', 37),
+  committee('الفعاليات (بنات)', 22),
+  committee('التصميم', 18),
+  committee('الابتكار', 65),
+  committee('التقنية', 32, { isMine: true, deputy: sara }),
+  committee('الإعلامية', 31),
+  committee('التسويق', 1),
+  committee('كتابة المحتوى', 27),
+  committee('التصوير والمونتاج', 10),
+  committee('إدارة المشاريع', 3),
+  committee('المالية', 3),
+  committee('الموارد البشرية', 21),
+  committee('شؤون الأعضاء', 24),
+  committee('المقر', 4),
 ];
 
 export const communityFixture = (): CommunityResponse => ({
-  counts: { members: 290, committees: 8, teams: 6 },
+  counts: { members: 290, committees: 9, teams: 6 },
   leadership: [lama, turki],
   committees,
 });
 
-const descriptions: Partial<Record<Key, string>> = {
-  tech: 'تطوير موقع النادي وبوابة الأعضاء وتطبيق الجوال، والدعم التقني للفعاليات والهاكاثونات.',
-  media: 'تصميم هوية الفعاليات وتغطيتها بالصور والفيديو، وكتابة محتوى حسابات النادي.',
-};
-
-export function committeeFixture(id: number): CommitteeDetail | null {
-  const c = committees.find((x) => x.id === id);
+/** GET /committees/{name} */
+export function committeeFixture(name: string): CommitteeDetail | null {
+  const c = committees.find((x) => x.name === name);
   if (!c) return null;
-  const key = c.key as Key;
   const members =
-    key === 'tech'
+    name === 'التقنية'
       ? techMembers
       : [
-          member('بدر العمري', 'male', key, 'عضو', 'gold'),
-          member('هيا الدوسري', 'female', key, 'عضو', 'silver'),
-          member('سلطان الشمري', 'male', key, 'عضو', 'bronze'),
+          member('بدر العمري', 'male', name, 'member', 'gold'),
+          member('هيا الدوسري', 'female', name, 'member', 'silver'),
+          member('سلطان الشمري', 'male', name, 'member', 'bronze'),
         ];
   return {
     ...c,
-    description: descriptions[key] ?? 'لجنة من لجان النادي.',
-    leaders: [c.leader, c.deputy].filter((m): m is MemberCard => m != null),
+    leaders: [c.leader, c.deputy, name === 'التقنية' ? advisor : null].filter(
+      (m): m is MemberCard => m != null,
+    ),
     members,
   };
 }
@@ -158,13 +156,14 @@ export const allMembers: MemberCard[] = [
   turki,
   faisal,
   sara,
+  advisor,
   ...techMembers,
-  ...(Object.values(leaders) as MemberCard[]).filter((m) => m !== faisal),
-  member('سالم الحربي', 'male', 'events', 'عضو', 'silver'),
-  member('سامي العتيبي', 'male', 'innovation', 'عضو', 'bronze'),
-  member('ساره الغامدي', 'female', 'media', 'فريق التصميم', 'gold'),
-  member('خالد الشمري', 'male', 'events', 'عضو', 'diamond'),
-  member('نورة السالم', 'female', 'media', 'عضو', 'gold'),
+  ...Object.values(heads).filter((m) => m !== faisal),
+  member('سالم الحربي', 'male', 'الفعاليات', 'member', 'silver'),
+  member('سامي العتيبي', 'male', 'الابتكار', 'member', 'bronze'),
+  member('ساره الغامدي', 'female', 'التصميم', 'member', 'gold'),
+  member('خالد الشمري', 'male', 'الفعاليات', 'member', 'diamond'),
+  member('نورة السالم', 'female', 'الإعلامية', 'member', 'gold'),
 ];
 
 const ach = (
@@ -176,7 +175,11 @@ const ach = (
   target?: number,
 ): Achievement => ({ id, name, description, unlockedAt, progress, target });
 
-const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+/** `YYYY-MM-DD`, `daysAgo` days before today (local) */
+const day = (daysAgo: number) => {
+  const d = new Date(Date.now() - daysAgo * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /** The signed-in member's 9 achievements (screen 26). */
 export const myAchievements: Achievement[] = [
@@ -198,53 +201,38 @@ export const achievementsFixture = (): AchievementsResponse => ({
   items: myAchievements,
 });
 
-export function memberFixture(id: number): MemberDetail | null {
-  const m = allMembers.find((x) => x.id === id);
-  if (!m) return null;
-  const isSara = m === sara;
-  return {
-    ...m,
-    bio: isSara ? 'مطوّرة واجهات، أحب أبني أشياء يستخدمها الناس.' : null,
-    achievements: isSara
-      ? [
-          ach('leadership', 'قيادة', 'دور قيادي', day(60)),
-          ach('week-top1', 'نجمة الأسبوع', 'تصدّرت أسبوعًا', day(20)),
-          ach('hours-50', 'خمسون ساعة', '50 ساعة معتمدة', day(9)),
-        ]
-      : [ach('journey-start', 'بداية الرحلة', 'انضم للنادي', day(30))],
-    achievementsUnlocked: isSara ? 7 : 1,
-    achievementsTotal: 9,
-  };
-}
+/** GET /members/{id}: a plain MemberCard (no bio, achievements or hours). */
+export const memberFixture = (id: number): MemberCard | null =>
+  allMembers.find((x) => x.id === id) ?? null;
 
-const row = (position: number, name: string, gender: Gender, key: Key, hours: number): RankRow => ({
+const row = (position: number, name: string, gender: Gender | null, c: string): RankRow => ({
   position,
   id: 200 + position,
   name,
   gender,
-  committee: committeesRef[key],
-  hours,
+  committee: ref(c),
 });
 
 export const leaderboardFixture = (): LeaderboardResponse => ({
-  semester: 'الفصل الأول 1448',
+  semester: { name: 'الفصل الأول 1448', startsOn: '2026-08-30' },
   myHours: 14,
   myLeague: 'silver',
   nextLeague: 'gold',
   hoursToNext: 16,
+  // Names only: other members' hours never leave the server
   monthlyTop: [
-    row(1, 'خالد الشمري', 'male', 'events', 22),
-    row(2, 'ريم الزهراني', 'female', 'tech', 19),
-    row(3, 'نورة السالم', 'female', 'media', 17),
-    row(4, 'سلمان القرني', 'male', 'events', 15),
-    row(5, 'هيا الدوسري', 'female', 'media', 14),
-    row(6, 'بدر العمري', 'male', 'hr', 13),
-    row(7, 'لينا الحربي', 'female', 'tech', 12),
-    row(8, 'سلطان الشمري', 'male', 'innovation', 11),
-    row(9, 'مشاعل العتيبي', 'female', 'pr', 11),
-    row(10, 'ماجد الغامدي', 'male', 'projects', 10),
+    row(1, 'خالد الشمري', 'male', 'الفعاليات'),
+    row(2, 'ريم الزهراني', 'female', 'التقنية'),
+    row(3, 'نورة السالم', 'female', 'الإعلامية'),
+    row(4, 'سلمان القرني', 'male', 'الفعاليات'),
+    row(5, 'هيا الدوسري', 'female', 'التصميم'),
+    row(6, 'بدر العمري', 'male', 'الموارد البشرية'),
+    row(7, 'لين الحربي', null, 'التقنية'),
+    row(8, 'سلطان الشمري', 'male', 'الابتكار'),
+    row(9, 'مشاعل العتيبي', 'female', 'العلاقات العامة'),
+    row(10, 'ماجد الغامدي', 'male', 'إدارة المشاريع'),
   ],
   myPosition: 18,
   myMonthHours: 6,
-  inRanking: false,
+  inRanking: true,
 });

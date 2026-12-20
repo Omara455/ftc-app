@@ -135,8 +135,9 @@ export function useSubmitTask() {
           myState: 'submitted',
           submittedAt: now,
           mySubmission: {
-            note: input.note,
+            note: input.note || null,
             link: input.link,
+            content: input.content,
             files: [
               ...(prev?.files ?? []).filter((f) => input.keepFiles.includes(f.url)),
               ...input.files.map((f) => ({ name: f.name, size: f.size, url: f.uri })),
@@ -145,7 +146,6 @@ export function useSubmitTask() {
             returnedAt: null,
             returnNote: null,
             approvedAt: null,
-            history: prev?.history ?? [],
           },
           canSubmit: false,
           canLeave: false,

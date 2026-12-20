@@ -21,6 +21,9 @@ type AuthContextValue = {
   /** True right after the first login, until screen 05 has been shown once. */
   needsNotificationPrompt: boolean;
   markNotificationPrompted: () => Promise<void>;
+  /** Why the app signed the member out (a ban): shown once on the login screen. */
+  signOutMessage: string | null;
+  clearSignOutMessage: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -28,6 +31,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>('booting');
   const [prompted, setPrompted] = useState(true);
+  const [signOutMessage, setSignOutMessage] = useState<string | null>(null);
+  const clearSignOutMessage = useCallback(() => setSignOutMessage(null), []);
 
   const clearLocal = useCallback(async () => {
     setToken(null);
@@ -71,7 +76,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearLocal]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => void clearLocal());
+    setUnauthorizedHandler((message) => {
+      if (message) setSignOutMessage(message);
+      void clearLocal();
+    });
     return () => setUnauthorizedHandler(null);
   }, [clearLocal]);
 
@@ -106,8 +114,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       needsNotificationPrompt: flags.notifications && status === 'signedIn' && !prompted,
       markNotificationPrompted,
+      signOutMessage,
+      clearSignOutMessage,
     }),
-    [status, signIn, signOut, prompted, markNotificationPrompted],
+    [
+      status,
+      signIn,
+      signOut,
+      prompted,
+      markNotificationPrompted,
+      signOutMessage,
+      clearSignOutMessage,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

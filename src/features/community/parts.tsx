@@ -1,6 +1,7 @@
 // Community building blocks (screens 20–23).
 import {
-  ChevronDown,
+  Building2,
+  Camera,
   ChevronLeft,
   Code,
   Crown,
@@ -8,9 +9,13 @@ import {
   Handshake,
   Lightbulb,
   Megaphone,
+  Palette,
   PartyPopper,
+  PenLine,
   Search,
   Star,
+  TrendingUp,
+  UserCheck,
   Users,
   Wallet,
   type LucideIcon,
@@ -23,8 +28,9 @@ import { Divider } from '@/components/Card';
 import { LeagueBadge, MineChip } from '@/components/Chip';
 import { Txt } from '@/components/Txt';
 import { ar } from '@/i18n/ar';
-import { membersLabel, teamsLabel } from '@/i18n/format';
-import { color, committee as committees, hue, radius, tint } from '@/theme/tokens';
+import { membersLabel } from '@/i18n/format';
+import { roleLabel } from '@/i18n/roles';
+import { color, committeeStyle, hue, radius, tint } from '@/theme/tokens';
 
 const ICONS: Record<string, LucideIcon> = {
   Code,
@@ -35,25 +41,43 @@ const ICONS: Record<string, LucideIcon> = {
   Users,
   FolderKanban,
   Wallet,
+  Palette,
+  TrendingUp,
+  PenLine,
+  Camera,
+  UserCheck,
+  Building2,
 };
 
-/** Committee colour + icon from tokens (falls back to brand + Users). */
-export function committeeLook(key: string): { fg: string; text: string; icon: LucideIcon } {
-  const c = committees[key as keyof typeof committees];
-  if (!c) return { fg: color.accent, text: color.highlight, icon: Users };
+/** Committee colour + icon by the portal's Arabic name (falls back to brand + Users). */
+export function committeeLook(name: string | null | undefined): {
+  fg: string;
+  text: string;
+  icon: LucideIcon;
+} {
+  const c = committeeStyle(name);
   return { fg: c.fg, text: c.text, icon: ICONS[c.icon] ?? Users };
 }
 
-/** Role colour: amber + crown for the club leadership and committee heads, blue + star for deputies. */
+/** A member's role the portal's way: «قائدة التصميم», «نائب التقنية», «رئيسة النادي», «عضو». */
+export const memberRole = (m: Pick<MemberCard, 'role' | 'committee' | 'gender'>) =>
+  roleLabel(m.role, m.committee, m.gender);
+
+/**
+ * Role colour: amber + crown for the club leadership and committee heads, blue + star for
+ * deputies, teal + star for advisors (not in the design: the portal added «مستشار», M8).
+ */
 export function roleColor(kind: RoleKind): string {
   if (kind === 'deputy') return hue.blue.s300;
+  if (kind === 'advisor') return hue.teal.base;
   if (kind === 'member') return color.inkSoft;
   return hue.amber.base;
 }
-export const roleIcon = (kind: RoleKind): LucideIcon => (kind === 'deputy' ? Star : Crown);
+export const roleIcon = (kind: RoleKind): LucideIcon =>
+  kind === 'deputy' || kind === 'advisor' ? Star : Crown;
 
 export function RoleIcon({ kind, size }: { kind: RoleKind; size: number }) {
-  return kind === 'deputy' ? (
+  return kind === 'deputy' || kind === 'advisor' ? (
     <Star size={size} color={roleColor(kind)} strokeWidth={2} />
   ) : (
     <Crown size={size} color={roleColor(kind)} strokeWidth={2} />
@@ -105,7 +129,7 @@ export function LeaderCard({
         <View style={styles.inline4}>
           {withIcon ? <RoleIcon kind={member.roleKind} size={12} /> : null}
           <Txt size={12} weight="semibold" color={tone} numberOfLines={1}>
-            {member.role}
+            {memberRole(member)}
           </Txt>
         </View>
       </View>
@@ -116,7 +140,7 @@ export function LeaderCard({
 // ── «لجنتك» highlighted card on 20 ──────────────────────────────────────────
 
 export function MyCommitteeCard({ c, onPress }: { c: Committee; onPress: () => void }) {
-  const look = committeeLook(c.key);
+  const look = committeeLook(c.name);
   return (
     <Pressable
       onPress={onPress}
@@ -129,7 +153,7 @@ export function MyCommitteeCard({ c, onPress }: { c: Committee; onPress: () => v
         </View>
         <View style={styles.flex}>
           <Txt size={16} weight="bold">
-            {c.title}
+            {c.label}
           </Txt>
           <Txt size={12.5} weight="medium" color={color.inkSecondary}>
             {membersLabel(c.membersCount)}
@@ -155,98 +179,42 @@ export function MyCommitteeCard({ c, onPress }: { c: Committee; onPress: () => v
   );
 }
 
-// ── Committee row on 20 (expands to show its teams) ─────────────────────────
+// ── Committee row on 20 (committees and teams, flat: the portal has no nesting) ─
 
 export function CommitteeRow({
   c,
-  expanded,
-  onToggle,
   onPress,
   first,
 }: {
   c: Committee;
-  expanded: boolean;
-  onToggle: () => void;
   onPress: () => void;
   first: boolean;
 }) {
-  const look = committeeLook(c.key);
-  const hasTeams = c.teams.length > 0;
-  const sub = [
-    membersLabel(c.membersCount),
-    c.leader?.name,
-    hasTeams ? teamsLabel(c.teams.length) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const look = committeeLook(c.name);
+  const sub = [membersLabel(c.membersCount), c.leader?.name].filter(Boolean).join(' · ');
   return (
-    <View style={expanded && { backgroundColor: tint(look.fg, 0.05) }}>
+    <View>
       {first ? null : <Divider />}
-      <View style={styles.committeeRow}>
-        <Pressable
-          onPress={onPress}
-          accessibilityRole="link"
-          style={({ pressed }) => [styles.committeeMain, pressed && styles.pressed]}
-        >
-          <View style={[styles.committeeIcon, { backgroundColor: tint(look.fg, 0.15) }]}>
-            <look.icon size={19} color={look.fg} strokeWidth={1.9} />
-          </View>
-          <View style={styles.flexMin}>
-            <View style={styles.inline6}>
-              <Txt size={15} weight="bold">
-                {c.title}
-              </Txt>
-              {c.mixed ? (
-                <View style={[styles.mixed, { backgroundColor: tint(look.fg, 0.14) }]}>
-                  <Txt size={11} weight="semibold" color={look.text}>
-                    {ar.community.mixed}
-                  </Txt>
-                </View>
-              ) : null}
-            </View>
-            <Txt size={12.5} weight="regular" color={color.inkSoft} numberOfLines={1}>
-              {sub}
-            </Txt>
-          </View>
-        </Pressable>
-        {hasTeams ? (
-          <Pressable
-            onPress={onToggle}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            accessibilityLabel={ar.community.showTeams(teamsLabel(c.teams.length))}
-            hitSlop={6}
-            style={styles.chevron}
-          >
-            {expanded ? (
-              <ChevronDown size={18} color={color.inkMuted} strokeWidth={2} />
-            ) : (
-              <ChevronLeft size={18} color={color.inkMuted} strokeWidth={2} />
-            )}
-          </Pressable>
-        ) : (
-          <View style={styles.chevron}>
-            <ChevronLeft size={18} color={color.inkMuted} strokeWidth={2} />
-          </View>
-        )}
-      </View>
-      {expanded ? (
-        <View style={styles.teams}>
-          {c.teams.map((t) => (
-            <View
-              key={t.id}
-              style={[
-                styles.team,
-                { backgroundColor: tint(look.fg, 0.1), borderColor: tint(look.fg, 0.25) },
-              ]}
-            >
-              <Txt size={12} weight="semibold" color={look.text}>
-                {`${t.name} · ${t.membersCount}`}
-              </Txt>
-            </View>
-          ))}
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="link"
+        style={({ pressed }) => [styles.committeeRow, pressed && styles.pressed]}
+      >
+        <View style={[styles.committeeIcon, { backgroundColor: tint(look.fg, 0.15) }]}>
+          <look.icon size={19} color={look.fg} strokeWidth={1.9} />
         </View>
-      ) : null}
+        <View style={styles.flexMin}>
+          <Txt size={15} weight="bold">
+            {c.label}
+          </Txt>
+          <Txt size={12.5} weight="regular" color={color.inkSoft} numberOfLines={1}>
+            {sub}
+          </Txt>
+        </View>
+        <View style={styles.chevron}>
+          <ChevronLeft size={18} color={color.inkMuted} strokeWidth={2} />
+        </View>
+      </Pressable>
     </View>
   );
 }
@@ -364,9 +332,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: tint(color.accent, 0.2),
   },
-  committeeRow: { flexDirection: 'row', alignItems: 'center' },
-  committeeMain: {
-    flex: 1,
+  committeeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -380,7 +346,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mixed: { paddingHorizontal: 8, borderRadius: radius.pill },
   chevron: {
     width: 44,
     minHeight: 44,
@@ -388,15 +353,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginEnd: 4,
   },
-  teams: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingStart: 66,
-    paddingEnd: 14,
-    paddingBottom: 14,
-  },
-  team: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: radius.sm, borderWidth: 1 },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
