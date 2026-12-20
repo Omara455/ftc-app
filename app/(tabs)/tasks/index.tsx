@@ -49,7 +49,12 @@ export default function Tasks() {
 
   let body: React.ReactNode;
   if (data) {
-    const empty = data.mine.length === 0 && data.available.length === 0;
+    // `mine` holds every task I'm on, in any status. «مهامي» shows what's still in progress:
+    // not cancelled or completed, and not already approved («مهامي المنجزة» has those).
+    const mine = data.mine.filter(
+      (t) => t.status !== 'cancelled' && t.status !== 'completed' && t.myState !== 'approved',
+    );
+    const empty = mine.length === 0 && data.available.length === 0;
     body = (
       <View style={[styles.body, offline && styles.cached]}>
         <StatsCard
@@ -60,18 +65,17 @@ export default function Tasks() {
           <EmptyTasks />
         ) : (
           <>
-            {data.mine.length > 0 ? (
+            {mine.length > 0 ? (
               <>
-                <SectionHeading
-                  title={ar.tasks.mine}
-                  count={offline ? undefined : data.mine.length}
-                />
-                {data.mine.map((t) => (
+                <SectionHeading title={ar.tasks.mine} count={offline ? undefined : mine.length} />
+                {mine.map((t) => (
                   <MyTaskCard
                     key={t.id}
                     title={t.title}
                     state={t.myState ?? 'working'}
-                    hours={hoursLabel(t.hours)}
+                    hours={
+                      t.hours != null ? hoursLabel(t.hours) : t.ongoing ? ar.task.ongoing : null
+                    }
                     footer={myFooter(t)}
                     compact={offline}
                     onPress={() => openTask(t.id)}
@@ -87,7 +91,7 @@ export default function Tasks() {
                   <AvailableTaskCard
                     key={t.id}
                     title={t.title}
-                    hours={hoursLabel(t.hours)}
+                    hours={t.hours != null ? hoursLabel(t.hours) : null}
                     description={t.description}
                     shared={
                       t.shared
@@ -95,7 +99,7 @@ export default function Tasks() {
                         : undefined
                     }
                     committee={t.shared ? undefined : t.committees[0]}
-                    when={whenLabel(t)}
+                    when={whenLabel(t) ?? undefined}
                     where={t.location ?? undefined}
                     people={t.people}
                     joined={t.joinedCount}
@@ -146,12 +150,15 @@ export default function Tasks() {
               </Txt>
             </Txt>
             {offline ? null : me.data ? (
-              <View style={styles.sub}>
-                <Code size={14} color={color.accent} strokeWidth={2} />
-                <Txt variant="meta" color={color.accent}>
-                  {ar.tasks.committeeTasks(me.data.committee.name)}
-                </Txt>
-              </View>
+              // No committee (admins, the president and vice): no subtitle
+              me.data.committee ? (
+                <View style={styles.sub}>
+                  <Code size={14} color={color.accent} strokeWidth={2} />
+                  <Txt variant="meta" color={color.accent}>
+                    {ar.tasks.committeeTasks(me.data.committee.label)}
+                  </Txt>
+                </View>
+              ) : null
             ) : (
               <SubtitleSkeleton />
             )}
@@ -188,7 +195,10 @@ function myFooter(t: TaskSummary) {
       return t.returnNote
         ? {
             kind: 'note' as const,
-            text: ar.tasks.noteFrom(firstName(t.creator.name), t.returnNote),
+            // The creator's account may be gone: then just the note
+            text: t.creator
+              ? ar.tasks.noteFrom(firstName(t.creator.name), t.returnNote)
+              : t.returnNote,
           }
         : undefined;
     case 'submitted':
@@ -204,8 +214,9 @@ function myFooter(t: TaskSummary) {
   }
 }
 
-/** «الأربعاء 19 نوفمبر · 7 إلى 9 م» */
-function whenLabel(t: TaskSummary): string {
+/** «الأربعاء 19 نوفمبر · 7 إلى 9 م»; null without a deadline (big ongoing tasks) */
+function whenLabel(t: TaskSummary): string | null {
+  if (!t.deadline) return null;
   const time = timeRange(t.timeFrom, t.timeTo);
   return time ? `${weekdayDayMonth(t.deadline)} · ${time}` : weekdayDayMonth(t.deadline);
 }

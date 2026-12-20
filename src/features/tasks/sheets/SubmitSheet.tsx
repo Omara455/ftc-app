@@ -1,4 +1,6 @@
-// Screen 11: «تسليم المهمة». Note (≤500), work link, attachments (≤10 MB each).
+// Screen 11: «تسليم المهمة». The portal's limits (API.md, change 26): note ≤1000 (optional),
+// link ≤500, content ≤20000 and required when the task needsContent, at most 5 files and
+// 5 MB in total, PDF/PNG/JPG only.
 // «إرسال للاعتماد» → POST /tasks/{id}/submit (multipart) → 12.
 // Also used for «تعديل التسليم» (12) and «عدّل وأعد التسليم» (13), prefilled with my submission.
 import * as DocumentPicker from 'expo-document-picker';
@@ -17,13 +19,20 @@ import { TextField } from '@/components/TextField';
 import { Ltr, Txt } from '@/components/Txt';
 import { ar } from '@/i18n/ar';
 import { isolateLatin } from '@/i18n/bidi';
-import { fileSize, firstName } from '@/i18n/format';
+import { fileSize } from '@/i18n/format';
+import { reviewerName } from '@/features/tasks/detail/parts';
 import { useIsOffline } from '@/lib/network';
 import { color, radius, tint } from '@/theme/tokens';
 
 const t = ar.sheets;
-const NOTE_MAX = 500;
-const FILE_MAX = 10 * 1000 * 1000; // «حتى 10 م.ب», same units as fileSize()
+const NOTE_MAX = 1000;
+const LINK_MAX = 500;
+const CONTENT_MAX = 20000;
+const FILES_MAX = 5;
+const TOTAL_MAX = 5 * 1000 * 1000; // «حتى 5 م.ب» in total, same units as fileSize()
+const ALLOWED_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+const allowed = (f: LocalFile) =>
+  ALLOWED_TYPES.includes(f.mimeType) || /\.(pdf|png|jpe?g)$/i.test(f.name);
 
 export const SubmitSheet = forwardRef<SheetRef, { task: Task }>(function SubmitSheet(
   { task },
@@ -49,6 +58,7 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
   const prev = task.mySubmission;
   const [note, setNote] = useState(prev?.note ?? '');
   const [link, setLink] = useState(prev?.link ?? '');
+  const [content, setContent] = useState(prev?.content ?? '');
   const [kept, setKept] = useState<FileRef[]>(prev?.files ?? []);
   const [picked, setPicked] = useState<LocalFile[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -58,9 +68,28 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
   // «أضف صورة أو ملف» first asks: «صورة من الألبوم» (photos) or «ملف» (files).
   const [choosing, setChoosing] = useState(false);
 
+  /** Adds what fits the portal's rules, and says why anything was left out. */
   function add(files: LocalFile[]) {
-    if (files.some((f) => f.size > FILE_MAX)) setFileError(t.fileTooBig);
-    setPicked((p) => [...p, ...files.filter((f) => f.size <= FILE_MAX)]);
+    const ok = files.filter(allowed);
+    let error: string | null = ok.length < files.length ? t.fileType : null;
+    let size = [...kept, ...picked].reduce((sum, f) => sum + f.size, 0);
+    let count = kept.length + picked.length;
+    const accepted: LocalFile[] = [];
+    for (const f of ok) {
+      if (count >= FILES_MAX) {
+        error = t.tooManyFiles;
+        break;
+      }
+      if (size + f.size > TOTAL_MAX) {
+        error = t.fileTooBig;
+        continue;
+      }
+      accepted.push(f);
+      size += f.size;
+      count += 1;
+    }
+    setFileError(error);
+    setPicked((p) => [...p, ...accepted]);
   }
 
   async function pickPhotos() {
@@ -70,14 +99,17 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       quality: 0.8,
+      // iOS: JPEG instead of HEIC (the portal takes PDF/PNG/JPG only)
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     });
     if (res.canceled) return;
     add(
       res.assets.map((a, i) => ({
         uri: a.uri,
-        name: a.fileName ?? `photo-${i + 1}.jpg`,
+        name: (a.fileName ?? `photo-${i + 1}.jpg`).replace(/\.hei[cf]$/i, '.jpg'),
         size: a.fileSize ?? a.file?.size ?? 0,
-        mimeType: a.mimeType ?? 'image/jpeg',
+        mimeType: a.mimeType === 'image/heic' ? 'image/jpeg' : (a.mimeType ?? 'image/jpeg'),
         file: a.file,
       })),
     );
@@ -89,6 +121,7 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
     const res = await DocumentPicker.getDocumentAsync({
       multiple: true,
       copyToCacheDirectory: true,
+      type: ALLOWED_TYPES,
     });
     if (res.canceled) return;
     const files = res.assets.map((a): LocalFile => ({
@@ -108,6 +141,7 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
         input: {
           note: note.trim(),
           link: link.trim() || null,
+          content: task.needsContent ? content.trim() : null,
           files: picked,
           keepFiles: kept.map((f) => f.url),
         },
@@ -164,9 +198,25 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
           keyboardType="url"
           autoCapitalize="none"
           autoCorrect={false}
+          maxLength={LINK_MAX}
           error={fieldError(submit.error, 'link')}
         />
       </View>
+
+      {/* Written content (فريق كتابة المحتوى): required when the task asks for it */}
+      {task.needsContent ? (
+        <TextField
+          label={t.content}
+          value={content}
+          onChangeText={setContent}
+          maxLength={CONTENT_MAX}
+          multiline
+          counter
+          inSheet
+          height={160}
+          error={fieldError(submit.error, 'content')}
+        />
+      ) : null}
 
       <View style={styles.gap8}>
         <View style={styles.labelRow}>
@@ -226,7 +276,7 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
       <View style={styles.reviewer}>
         <Bell size={16} color={color.inkSoft} strokeWidth={1.9} />
         <Txt size={13} weight="regular" color={color.inkSoft} style={styles.flex}>
-          {t.reviewer(firstName(task.creator.name), task.creator.gender)}
+          {t.reviewer(reviewerName(task), task.creator?.gender ?? null)}
         </Txt>
       </View>
       <Button
@@ -234,7 +284,12 @@ function SubmitForm({ task, onClose }: { task: Task; onClose: () => void }) {
         onPress={send}
         loading={busy}
         locked={offline}
-        disabled={!note.trim()}
+        // Content tasks need the content; otherwise anything handed in will do
+        disabled={
+          task.needsContent
+            ? !content.trim()
+            : !(note.trim() || link.trim() || kept.length || picked.length)
+        }
       />
     </>
   );

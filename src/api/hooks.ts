@@ -27,11 +27,12 @@ export const useCommunity = () =>
   useQuery({ queryKey: queryKeys.community, queryFn: communityApi.get });
 
 /** Screen 22. */
-export const useCommittee = (id: number) =>
+/** By the committee's Arabic name (CommitteeRef.id). */
+export const useCommittee = (name: string) =>
   useQuery({
-    queryKey: queryKeys.committee(id),
-    queryFn: () => communityApi.committee(id),
-    enabled: Number.isFinite(id),
+    queryKey: queryKeys.committee(name),
+    queryFn: () => communityApi.committee(name),
+    enabled: !!name,
   });
 
 /** Screen 23. */

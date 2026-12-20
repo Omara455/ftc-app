@@ -30,7 +30,7 @@ const LOGO_W = 214;
 const LOGO_H = LOGO_W * (985 / 3548);
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, signOutMessage, clearSignOutMessage } = useAuth();
   const insets = useScreenInsets();
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState('');
@@ -43,6 +43,7 @@ export default function Login() {
     if (!email.trim() || !password) return;
     setBusy(true);
     setError(null);
+    clearSignOutMessage();
     try {
       await signIn(email, password);
       // The auth gate redirects to the app once signed in.
@@ -79,7 +80,10 @@ export default function Login() {
             </Txt>
           </View>
 
-          {error ? <AlertBanner message={error} style={styles.banner} /> : null}
+          {/* A ban while signed in: the portal's refusal, until the next attempt */}
+          {(error ?? signOutMessage) ? (
+            <AlertBanner message={error ?? signOutMessage ?? ''} style={styles.banner} />
+          ) : null}
 
           <View style={[styles.form, { marginTop: error ? 18 : 28 }]}>
             <TextField

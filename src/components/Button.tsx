@@ -12,15 +12,7 @@ import { Txt } from '@/components/Txt';
 import { color, hue, radius, shadow, tint } from '@/theme/tokens';
 
 export type ButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'destructive'
-  | 'dangerSoft'
-  | 'ghost'
-  | 'link'
-  | 'dangerLink'
-  /** Not available yet (09 «التسليم بعد الفعالية»): raised fill, lock, soft label. Always disabled. */
-  | 'waiting';
+  'primary' | 'secondary' | 'destructive' | 'dangerSoft' | 'ghost' | 'link' | 'dangerLink';
 
 type Props = {
   label: string;
@@ -82,7 +74,6 @@ const looks = {
     size: 14,
     weight: 'semibold',
   },
-  waiting: { bg: color.raised, fg: color.inkSoft, border: undefined, size: 15, weight: 'bold' },
 } as const;
 
 export function Button({
@@ -101,12 +92,11 @@ export function Button({
 }: Props) {
   const look = looks[variant];
   const inline = variant === 'link' || variant === 'dangerLink';
-  const waiting = variant === 'waiting';
-  const isDisabled = disabled || locked || waiting;
+  const isDisabled = disabled || locked;
   const busy = !!loading;
   const sm = size === 'sm';
   const fg = locked ? color.inkSoft : look.fg;
-  const LeadIcon = locked || waiting ? Lock : Icon;
+  const LeadIcon = locked ? Lock : Icon;
 
   return (
     <Pressable

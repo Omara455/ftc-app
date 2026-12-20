@@ -17,15 +17,30 @@ type Options = {
 };
 
 let token: string | null = null;
-let onUnauthorized: (() => void) | null = null;
+/** Called with no message on a 401 (silent sign-out), or with the portal's refusal on a ban. */
+let onUnauthorized: ((message?: string) => void) | null = null;
+
+/**
+ * The portal's refusal for a banned member (EnsureNotBanned::REFUSAL). A ban is a 403 like any
+ * policy denial, so it's told apart by this text (API.md, change 29; M8 asks for a marker).
+ */
+const BANNED_PREFIX = 'هذا الحساب موقوف';
+export const isBannedMessage = (message: string) => message.startsWith(BANNED_PREFIX);
 
 /** Called by the auth provider whenever the token changes. */
 export function setToken(next: string | null) {
   token = next;
 }
 
-/** Registers the global logout used when an authenticated request gets a 401. */
-export function setUnauthorizedHandler(handler: (() => void) | null) {
+/**
+ * The Authorization header for the portal's protected files and photos (FileRef.url,
+ * photoUrl). They are never public links (API.md, change 25).
+ */
+export const authHeaders = (): Record<string, string> =>
+  token ? { Authorization: `Bearer ${token}` } : {};
+
+/** Registers the global logout used when an authenticated request gets a 401 or a ban 403. */
+export function setUnauthorizedHandler(handler: ((message?: string) => void) | null) {
   onUnauthorized = handler;
 }
 
@@ -63,7 +78,11 @@ export async function request<T>(method: Method, path: string, opts: Options = {
   if (status >= 200 && status < 300) return json as T;
 
   const error = errorFromResponse(status, json);
+  // 401: missing, expired, revoked or replaced token → sign out silently.
+  // 403 with the ban refusal → sign out and show it (other 403s are policy denials).
   if (error.kind === 'unauthorized' && auth) onUnauthorized?.();
+  else if (error.kind === 'forbidden' && auth && isBannedMessage(error.message))
+    onUnauthorized?.(error.message);
   throw error;
 }
 

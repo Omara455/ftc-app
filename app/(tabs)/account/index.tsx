@@ -1,6 +1,6 @@
 // Screen 25: my profile card, achievements strip, recent activity.
 import { router } from 'expo-router';
-import { Award, Check, Settings, UserPlus } from 'lucide-react-native';
+import { Check, Settings, UserPlus } from 'lucide-react-native';
 import { Fragment } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -15,10 +15,12 @@ import { TabScreen } from '@/components/TabScreen';
 import { Ltr, Txt } from '@/components/Txt';
 import { AchievementTile } from '@/features/account/AchievementTile';
 import { ar } from '@/i18n/ar';
+import { isolateLatin } from '@/i18n/bidi';
 import { ago } from '@/i18n/dates';
 import { hoursUnit } from '@/i18n/format';
+import { roleLabel } from '@/i18n/roles';
 import { useIsOffline } from '@/lib/network';
-import { color, hue, league as leagues, radius, tint } from '@/theme/tokens';
+import { color, hue, radius, tint } from '@/theme/tokens';
 
 export default function Account() {
   const query = useMe();
@@ -62,8 +64,8 @@ function Body({ me }: { me: Me }) {
             {me.name}
           </Txt>
           <View style={styles.chips}>
-            <CommitteeChip label={me.committee.name} committeeKey={me.committee.key} />
-            <RoleChip label={me.role} />
+            {me.committee ? <CommitteeChip label={me.committee.name} /> : null}
+            <RoleChip label={roleLabel(me.role, me.committee, me.gender)} />
             <LeagueBadge league={me.league} />
           </View>
         </View>
@@ -155,18 +157,15 @@ function Stat({
   );
 }
 
+/** «آخر النشاطات»: the API sends the facts; the sentence is the artboard's wording (M8). */
 function ActivityRow({ item }: { item: Activity }) {
-  const look =
-    item.type === 'task_approved'
-      ? { icon: Check, fg: hue.green.base, bg: tint(hue.green.base, 0.14), stroke: 2.2 }
-      : item.type === 'task_joined'
-        ? { icon: UserPlus, fg: color.highlight, bg: tint(color.brand, 0.2), stroke: 2 }
-        : {
-            icon: Award,
-            fg: leagues[item.league].fg,
-            bg: tint(leagues[item.league].fg, 0.12),
-            stroke: 2,
-          };
+  const approved = item.type === 'task_approved';
+  const look = approved
+    ? { icon: Check, fg: hue.green.base, bg: tint(hue.green.base, 0.14), stroke: 2.2 }
+    : { icon: UserPlus, fg: color.highlight, bg: tint(color.brand, 0.2), stroke: 2 };
+  const text = approved
+    ? ar.activity.approved(item.task.title)
+    : ar.activity.joined(item.task.title);
   return (
     <View style={styles.activity}>
       <View style={[styles.activityIcon, { backgroundColor: look.bg }]}>
@@ -174,7 +173,7 @@ function ActivityRow({ item }: { item: Activity }) {
       </View>
       <View style={styles.flex}>
         <Txt size={13.5} weight="semibold" numberOfLines={2}>
-          {item.text}
+          {isolateLatin(text)}
         </Txt>
         <Txt size={12} weight="regular" color={color.inkSoft}>
           {ago(item.at)}

@@ -72,9 +72,6 @@ export const ar = {
     searchPlaceholder: 'ابحث باسم أي عضو…',
     leadership: 'قيادة النادي',
     committees: 'اللجان والفرق',
-    mixed: 'طالبات وطلاب',
-    // Not in the design: accessibility label of the teams toggle on committee rows.
-    showTeams: (teams: string) => `عرض الفرق، ${teams}`,
     // 21 Search
     searchLabel: 'ابحث عن عضو',
     // Not in the design: search with no results. Approved in review of PR #4.
@@ -89,8 +86,6 @@ export const ar = {
     // 23 Member
     memberTitle: 'ملف العضو',
     /** «آخر إنجازاتها» / «آخر إنجازاته» */
-    latestAchievements: (gender: 'male' | 'female') =>
-      gender === 'female' ? 'آخر إنجازاتها' : 'آخر إنجازاته',
     privacyNote: 'بيانات التواصل والساعات تظهر لصاحبها وقادته فقط.',
   },
   leaderboard: {
@@ -105,11 +100,9 @@ export const ar = {
     topTitle: (month: string) => `أفضل 10 لشهر ${month}`,
     topLabel: 'أفضل 10 لهذا الشهر',
     /** «العضو المتميز» / «العضوة المتميزة» */
-    topMember: (gender: 'male' | 'female') =>
+    topMember: (gender: 'male' | 'female' | null) =>
       gender === 'female' ? 'العضوة المتميزة' : 'العضو المتميز',
     yourRank: 'ترتيبك هالشهر',
-    /** «5 ساعات وتدخل العشرة» */
-    toTopTen: (hours: string) => `${hours} وتدخل العشرة`,
   },
   account: {
     // 25
@@ -171,7 +164,8 @@ export const ar = {
   tasks: {
     // 06 Tasks
     /** «مهام اللجنة التقنية» under the Tasks headline */
-    committeeTasks: (committee: string) => `مهام اللجنة ${committee}`,
+    /** «مهام لجنة التقنية» / «مهام فريق التصميم» — the portal's committee label (M8) */
+    committeeTasks: (label: string) => `مهام ${label}`,
     summaryLabel: 'ملخص ساعاتك',
     termHours: 'ساعة هالترم',
     pending: 'بانتظار الاعتماد',
@@ -210,7 +204,7 @@ export const ar = {
     // 07 / 10 / 12 / 13 Task detail
     title: 'تفاصيل المهمة',
     /** «أنشأها فيصل» / «أنشأتها هيفاء» */
-    createdBy: (gender: 'male' | 'female') => (gender === 'female' ? 'أنشأتها' : 'أنشأها'),
+    createdBy: (gender: 'male' | 'female' | null) => (gender === 'female' ? 'أنشأتها' : 'أنشأها'),
     hours: 'الساعات',
     deadline: 'الموعد النهائي',
     time: 'الوقت',
@@ -237,9 +231,10 @@ export const ar = {
     withReviewer: (name: string) => `عند ${name}`,
     // 12 Submitted
     /** «وصل تسليمك لفيصل» */
-    reachedReviewer: (name: string) => `وصل تسليمك ل${name}`,
+    reachedReviewer: (name: string) =>
+      name.startsWith('ال') ? `وصل تسليمك ل${name.slice(1)}` : `وصل تسليمك ل${name}`,
     /** «… أول ما يراجعه» / «… أول ما تراجعه» (reviewer's gender) */
-    notifyOnReview: (gender: 'male' | 'female') =>
+    notifyOnReview: (gender: 'male' | 'female' | null) =>
       gender === 'female' ? 'بيوصلك إشعار أول ما تراجعه' : 'بيوصلك إشعار أول ما يراجعه',
     yourSubmission: 'تسليمك',
     // 13 Returned
@@ -251,13 +246,22 @@ export const ar = {
     leave: 'انسحاب',
     editSubmission: 'تعديل التسليم',
     resubmit: 'عدّل وأعد التسليم',
-    // 09 Joined (event task): toast, event step, locked submit
+    // 09 Joined: toast. (The portal has no "submit after the event" rule: the CTA follows canSubmit.)
     joinedToast: 'انضممت للمهمة، بالتوفيق!',
     joinedToastSub: 'صارت ضمن «مهامي»',
-    stepEvent: 'الفعالية',
     now: 'الحين',
-    afterIt: 'بعدها',
-    submitAfterEvent: 'التسليم بعد الفعالية',
+    // When the task's creator was deleted (creator: null), the reviewer is just «القائد».
+    // Not in the design — need sign-off (M8):
+    leader: 'القائد',
+    cancelled: 'انلغت هالمهمة، وما تحتاج تسوي فيها شي.',
+    ongoing: 'مهمة مستمرة',
+  },
+  activity: {
+    // 25 «آخر النشاطات»: the API sends the facts, the app writes the sentence (artboard wording)
+    /** «اعتُمدت مهمة تصميم بطاقة FTC Talks» */
+    approved: (title: string) => `اعتُمدت مهمة ${title}`,
+    /** «انضممت لمهمة توثيق مسارات الواجهة» (claimed or assigned) */
+    joined: (title: string) => `انضممت لمهمة ${title}`,
   },
   sheets: {
     // 08 Join confirm
@@ -281,18 +285,23 @@ export const ar = {
     attachments: 'المرفقات',
     optional: 'اختياري',
     addFile: 'أضف صورة أو ملف',
-    upTo: '· حتى 10 م.ب',
+    // The portal's limit: 5 files, 5 MB in total (the design said 10 MB per file)
+    upTo: '· حتى 5 م.ب',
     uploaded: 'تم الرفع',
     removeFile: 'إزالة الملف',
     // «أضف صورة أو ملف» choice — not in the design, approved in review of PR #5
     fromAlbum: 'صورة من الألبوم',
     file: 'ملف',
     /** «يراجعها فيصل، ويوصلك إشعار بالنتيجة.» / «تراجعها هيفاء، …» (reviewer's gender) */
-    reviewer: (name: string, gender: 'male' | 'female') =>
+    reviewer: (name: string, gender: 'male' | 'female' | null) =>
       `${gender === 'female' ? 'تراجعها' : 'يراجعها'} ${name}، ويوصلك إشعار بالنتيجة.`,
     send: 'إرسال للاعتماد',
     // Not in the design — approved in review of PR #5:
-    fileTooBig: 'الملف أكبر من 10 ميقا، اختر ملف أصغر.',
+    fileTooBig: 'المرفقات أكبر من 5 ميقا، اختر ملفات أصغر.',
+    // Not in the design — need sign-off (M8, the portal's limits):
+    tooManyFiles: 'خمسة مرفقات بالكثير.',
+    fileType: 'المرفقات تكون PDF أو صورة PNG أو JPG.',
+    content: 'المحتوى',
     taskFull: 'ما بقى مكان في هالمهمة.',
     notAllowed: 'ما تقدر تسوي هذا على هالمهمة الحين.',
   },
@@ -306,6 +315,8 @@ export const ar = {
     universityId: 'الرقم الجامعي',
     committeeRole: 'اللجنة والدور',
     hrNote: 'الاسم والرقم الجامعي واللجنة تعدّلها الموارد البشرية في البوابة.',
+    // Not in the design — need sign-off (M8, the portal's 200 px minimum):
+    photoTooSmall: 'الصورة صغيرة، اختر صورة أكبر.',
   },
   notifications: {
     // 17

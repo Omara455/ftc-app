@@ -59,7 +59,9 @@ async function step(name, fn) {
     console.log(`✗ ${name}\n    ${String(e.message).split('\n')[0]}`);
   }
 }
-const expectUrl = (path) => page.waitForURL((u) => u.pathname === path, { timeout: 5000 });
+// Committee URLs carry the Arabic name (percent-encoded in the address bar)
+const expectUrl = (path) =>
+  page.waitForURL((u) => decodeURIComponent(u.pathname) === path, { timeout: 5000 });
 const see = (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 5000 });
 const fill = (label, value) => page.getByLabel(label, { exact: true }).first().fill(value);
 const tap = (text) => page.getByText(text, { exact: true }).last().click();
@@ -75,7 +77,17 @@ await step('wrong password shows the error banner', async () => {
   await fill('البريد الإلكتروني', 'abdullah@student.ksu.edu.sa');
   await fill('كلمة المرور', 'wrongpass');
   await tap('تسجيل الدخول');
-  await see('البريد أو كلمة المرور غير صحيحة');
+  // The portal's own words (API.md, change 28)
+  await see('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+});
+
+await step("pending and banned accounts: the portal's refusal as it is", async () => {
+  await fill('البريد الإلكتروني', 'pending@student.ksu.edu.sa');
+  await tap('تسجيل الدخول');
+  await see('لم يتم تفعيل الحساب بعد');
+  await fill('البريد الإلكتروني', 'banned@student.ksu.edu.sa');
+  await tap('تسجيل الدخول');
+  await see('هذا الحساب موقوف، وسببه عند إدارة النادي.');
 });
 
 await step('network failure shows the offline message', async () => {
@@ -94,7 +106,7 @@ await step(
     await see('خلّك أول من يعرف');
     await tap('لاحقًا');
     await expectUrl('/tasks');
-    await see('مهام اللجنة التقنية');
+    await see('مهام لجنة التقنية');
     if ((await token()) !== 'mock-token') throw new Error('token not stored');
   },
 );
@@ -102,7 +114,7 @@ await step(
 await step('session survives a reload', async () => {
   await page.reload();
   await expectUrl('/tasks');
-  await see('مهام اللجنة التقنية');
+  await see('مهام لجنة التقنية');
 });
 
 await step('signed in → /login is not reachable', async () => {
@@ -178,33 +190,42 @@ const bodyText = () => page.evaluate(() => document.body.innerText);
 /** A number of hours («14 ساعة», «+3»): must never appear outside the leaderboard. */
 const HOURS = /\d+\s*ساع|\+\d/;
 
-await step('Community: counts, leadership, my committee, teams expand', async () => {
+await step('Community: counts, leadership, my committee, teams listed flat', async () => {
   await page.goto(base + '/community');
-  await see('290 عضواً · 8 لجان · 6 فرق');
+  await see('290 عضواً · 9 لجان · 6 فرق');
   await see('لمى العتيبي');
+  await see('رئيسة النادي');
   await see('لجنتك');
-  await page.getByLabel('عرض الفرق، 4 فرق', { exact: true }).click();
-  await see('كتابة المحتوى · 27');
+  // Teams are committees of their own (the portal's 15), with the portal's labels
+  await see('فريق كتابة المحتوى');
+  await see('اللجنة الإعلامية');
+  await see('لجنة الفعاليات (بنات)');
 });
 
 await step('committee page keeps the tab bar and never shows hours', async () => {
-  await tap('لجنة الفعاليات');
-  await expectUrl('/community/committee/3');
+  await tap('لجنة الفعاليات (بنات)');
+  await expectUrl('/community/committee/الفعاليات (بنات)');
   await see('القيادة');
+  await see('قائدة الفعاليات (بنات)');
   if (!(await tabBarVisible())) throw new Error('tab bar hidden on committee page');
-  await page.goto(base + '/community/committee/1');
+  await page.goto(base + '/community/committee/' + encodeURIComponent('التقنية'));
   await see('أنت');
+  await see('مستشار التقنية'); // roleKind 'advisor'
   if (HOURS.test(await bodyText())) throw new Error('hours shown on a committee page');
 });
 
 await step('search highlights matches and opens a member without hours', async () => {
   await page.goto(base + '/community/search');
   await fill('ابحث عن عضو', 'سا');
-  await see('5 أعضاء');
-  await tap('التقنية · نائبة القائد');
+  await see('6 أعضاء');
+  await tap('التقنية · نائبة التقنية');
   await expectUrl('/community/member/102');
-  await see('آخر إنجازاتها');
+  // the role chip (exact text: the search row under this screen reads «التقنية · نائبة التقنية»)
+  await page.getByText('نائبة التقنية', { exact: true }).first().waitFor({ timeout: 5000 });
   await see('بيانات التواصل والساعات تظهر لصاحبها وقادته فقط.');
+  // A plain MemberCard: no bio or achievements for anyone but me
+  if (await page.getByText('آخر إنجازات', { exact: false }).count())
+    throw new Error('achievements shown on another member');
   if (await tabBarVisible()) throw new Error('tab bar visible on member profile');
   // A count of hours («14 ساعة», «+3») would be a privacy leak; achievement names like
   // «خمسون ساعة» are fine.
@@ -217,7 +238,51 @@ await step('Leaderboard: league progress, podium, pinned rank', async () => {
   await see('باقي لك 16 ساعة للذهبي');
   await see('العضو المتميز');
   await see('ترتيبك هالشهر');
-  await see('5 ساعات وتدخل العشرة');
+  await see('6 ساعات'); // my own month hours, the only hours besides my league card
+  // Other members' hours never leave the server: none in the top 10
+  const top = await page.getByLabel('أفضل 10 لهذا الشهر', { exact: true }).innerText();
+  if (HOURS.test(top)) throw new Error('hours shown in the top 10');
+});
+
+await step('Account: activity sentences written by the app', async () => {
+  await page.goto(base + '/account');
+  await see('اعتُمدت مهمة تصميم بطاقة FTC Talks');
+  await see('انضممت لمهمة توثيق مسارات الواجهة');
+});
+
+// ── M8: the portal's contract (nullable fields, task status) ─────────────────
+await step('«مهامي»: in-progress only; an ongoing task has no hours or deadline', async () => {
+  await page.goto(base + '/tasks');
+  await see('تطوير بوابة الأعضاء');
+  await see('مهمة مستمرة');
+  if (await page.getByText('تجهيز ركن النادي في معرض الأندية').count())
+    throw new Error('cancelled task listed in «مهامي»');
+  if (await page.getByText('تجهيز معمل الهاكاثون').count())
+    throw new Error('approved task listed in «مهامي»');
+});
+
+await step('task detail: deleted creator, private hours, cancelled task', async () => {
+  await page.goto(base + '/tasks/302');
+  await see('تحديث صفحة الخريجين');
+  if (await page.getByText('أنشأ', { exact: false }).count()) throw new Error('creator line shown');
+  await page.goto(base + '/tasks/303');
+  await see('تصوير لقاء الأعضاء الجدد');
+  if (await page.getByText('الساعات', { exact: true }).count()) throw new Error('hours tile shown');
+  await page.goto(base + '/tasks/105');
+  await see('انلغت هالمهمة');
+  if (await page.getByText('انسحاب', { exact: true }).count())
+    throw new Error('actions on a cancelled task');
+});
+
+await step('content task: «المحتوى» is required to hand in', async () => {
+  await page.goto(base + '/tasks/107');
+  await tap('سلّم المهمة');
+  await see('المحتوى');
+  const send = page.getByRole('button', { name: 'إرسال للاعتماد', exact: true });
+  if (!(await send.isDisabled())) throw new Error('send enabled without content');
+  await fill('المحتوى', 'منشور قصير عن FTC Talks.');
+  if (await send.isDisabled()) throw new Error('send still disabled with content');
+  await page.getByLabel('إغلاق', { exact: true }).click();
 });
 
 await step('Account → achievements; settings change-password sheet', async () => {
@@ -236,15 +301,15 @@ await step('Account → achievements; settings change-password sheet', async () 
 // ── M5: writes (join, leave, submit, edit profile) ───────────────────────────
 // The mock keeps write state in memory: these steps navigate inside the app (no reloads)
 // where they depend on an earlier write.
-await step('join from the detail: sheet → toast, event path, submit after the event', async () => {
+await step('join from the detail: sheet → toast, then submit follows canSubmit', async () => {
   await page.goto(base + '/tasks/301');
   await tap('انضم للمهمة');
   await see('تنضم لهذي المهمة؟');
   await tap('تأكيد الانضمام');
   await see('انضممت للمهمة، بالتوفيق!');
-  await see('الفعالية');
   await see('أنت، سلمان، ومحمد');
-  await see('التسليم بعد الفعالية');
+  // The portal has no "submit only after the event" rule
+  await see('سلّم المهمة');
 });
 
 await step('leave: confirm sheet → back to Tasks, the task is available again', async () => {
@@ -270,7 +335,7 @@ await step('submit: note + link → submitted state with my submission', async (
   await tap('سلّم المهمة');
   await see('إرسال للاعتماد');
   await fill('وش أنجزت؟', 'وثّقت مسارات الدخول والمهام مع أمثلة.');
-  await see('37 / 500');
+  await see('37 / 1000');
   await fill('رابط العمل', 'github.com/ftcksu/portal/pull/142');
   await tap('أضف صورة أو ملف'); // asks first: photo or file
   await see('صورة من الألبوم');
@@ -305,7 +370,7 @@ await step('edit profile: read-only fields, bio saves', async () => {
   await expectUrl('/account/edit-profile');
   await see('الاسم والرقم الجامعي واللجنة تعدّلها الموارد البشرية في البوابة.');
   await fill('نبذة عنك', 'أحب تصميم الواجهات.');
-  await see('19 / 160');
+  await see('19 / 280');
   await tap('حفظ');
   await expectUrl('/account/settings');
   await tap('تعديل الملف');
@@ -376,7 +441,7 @@ await step('every button, link, switch and tab has a screen-reader label', async
     '/tasks/history',
     '/community',
     '/community/search',
-    '/community/committee/1',
+    '/community/committee/' + encodeURIComponent('التقنية'),
     '/community/member/102',
     '/leaderboard',
     '/account',

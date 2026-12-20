@@ -2,12 +2,14 @@ import { Image } from 'expo-image';
 import { User } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { avatarRing, color, tint } from '@/theme/tokens';
+import { authedImage } from '@/lib/files';
+import { avatarRing, avatarRingNeutral, color, tint } from '@/theme/tokens';
 
 type Gender = 'male' | 'female';
 
 type Props = {
-  gender: Gender;
+  /** null: the portal has no gender for this person → neutral ring. */
+  gender: Gender | null;
   /** 26 · 28 · 34 · 36 · 40 in lists, 80–84 for profile heroes. */
   size?: number;
   photoUrl?: string | null;
@@ -30,7 +32,7 @@ export function Avatar({
   stacked,
   halo = true,
 }: Props) {
-  const genderColor = avatarRing[gender];
+  const genderColor = gender ? avatarRing[gender] : avatarRingNeutral;
   const ringColor = ring === 'me' ? (hero ? color.brand : color.highlight) : genderColor;
   const glyphColor = ring === 'me' ? (hero ? color.avatarGlyph : color.highlight) : genderColor;
   const glyph = Math.round(size * (hero ? 0.45 : 0.48));
@@ -45,7 +47,7 @@ export function Avatar({
       ]}
     >
       {photoUrl ? (
-        <Image source={photoUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <Image source={authedImage(photoUrl)} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : (
         <User size={glyph} color={glyphColor} strokeWidth={hero ? 1.6 : 2} />
       )}

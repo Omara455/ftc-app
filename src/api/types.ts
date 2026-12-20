@@ -1,12 +1,29 @@
-// Response shapes of /api/mobile/v1 — copied from docs/API.md. Keep them in sync.
+// Response shapes of /api/mobile/v1 — copied from docs/API.md (the portal's
+// docs/mobile-api.md, "as built"). Keep them in sync.
 export type Gender = 'male' | 'female';
 export type TaskState = 'working' | 'submitted' | 'returned' | 'approved';
+export type TaskStatus = 'open' | 'hold' | 'cancelled' | 'completed';
 export type League = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond';
+/** The portal's raw role (MemberCard/PersonRef/Me `role`); `src/i18n/roles.ts` words it. */
+export type Role =
+  | 'member'
+  | 'head'
+  | 'deputy'
+  | 'advisor'
+  | 'admin'
+  | 'superadmin'
+  | 'president'
+  | 'vice_president';
 
+/**
+ * A committee or team, by the portal's Arabic name. `id` === `name` («التقنية»,
+ * «الفعاليات (بنات)»); `label` is the display name («لجنة التقنية», «فريق التصميم»,
+ * «اللجنة الإعلامية»).
+ */
 export interface CommitteeRef {
-  id: number;
-  key: string;
+  id: string;
   name: string;
+  label: string;
 }
 
 export interface Achievement {
@@ -22,27 +39,35 @@ export interface Achievement {
     | 'leadership';
   name: string;
   description: string;
+  /** `YYYY-MM-DD` */
   unlockedAt: string | null;
   progress?: number;
   target?: number;
 }
 
+/** «آخر النشاطات»: the app writes the sentence (no `text`, no league history). */
+export type Activity =
+  | { type: 'task_approved'; at: string; task: { id: number; title: string }; hours: number }
+  | { type: 'task_joined'; at: string; task: { id: number; title: string } };
+
 export interface Me {
   id: number;
   universityId: string;
   name: string;
-  gender: Gender;
+  gender: Gender | null;
   email: string;
-  committee: CommitteeRef;
-  role: string;
+  /** null for admins, the president and the vice president */
+  committee: CommitteeRef | null;
+  role: Role | string;
+  /** ≤280 */
   bio: string | null;
+  /** Needs the Authorization header (src/lib/authedSource.ts). */
   photoUrl: string | null;
   league: League;
   termHours: number;
   pendingHours: number;
   tasksDone: number;
   achievements: Achievement[];
-  /** M4 proposal: typed entries (see `Activity`). */
   recentActivity: Activity[];
 }
 
@@ -52,41 +77,44 @@ export interface LoginResponse {
 }
 
 // ── Tasks ────────────────────────────────────────────────────────────────────
-// Fields marked "M3 proposal" are not in the original contract: the designs show
-// them, so they were added to docs/API.md for the portal team to confirm.
 
 export interface PersonRef {
   id: number;
   name: string;
-  gender: Gender;
-  role: string;
+  gender: Gender | null;
+  role: Role | string;
 }
 
 export interface TaskSummary {
   id: number;
   title: string;
-  description: string;
+  description: string | null;
   committees: CommitteeRef[];
   shared: boolean;
-  hours: number;
-  /** ISO date-time. Also the event date shown on cards and in the info grid. */
-  deadline: string;
+  /** null: private (the task is taken by others) or not set yet */
+  hours: number | null;
+  /** `YYYY-MM-DD`; null on big ongoing tasks. Also the event's date. */
+  deadline: string | null;
   myState: TaskState | null;
-  returnNote?: string | null;
+  returnNote: string | null;
   joinedCount: number;
   capacity: number | null;
-  /** M3 proposal: card «الأربعاء 19 نوفمبر · 7 إلى 9 م» and «مسرح كلية علوم الحاسب». */
   timeFrom: string | null; // "HH:mm", 24h
   timeTo: string | null;
   location: string | null;
-  /** M3 proposal: return-note author on «مهامي» cards («فيصل: …»). */
-  creator: PersonRef;
-  /** M3 proposal: «سلّمتها قبل ساعتين» on «مهامي» cards. */
+  /** null if the creator's account was deleted */
+  creator: PersonRef | null;
   submittedAt: string | null;
-  /** M3 proposal: avatar stack on available cards (no hours, privacy rule 6). */
-  people: { id: number; gender: Gender }[];
+  people: { id: number; gender: Gender | null }[];
+  /** `mine` holds tasks in every status. */
+  status: TaskStatus;
+  /** A big ongoing task: no hours or deadline of its own, never handed in itself. */
+  ongoing: boolean;
+  /** Handing in needs written content (فريق كتابة المحتوى). */
+  needsContent: boolean;
 }
 
+/** `url` needs the Authorization header (src/lib/files.ts). */
 export interface FileRef {
   name: string;
   size: number;
@@ -94,22 +122,22 @@ export interface FileRef {
 }
 
 export interface Task extends TaskSummary {
-  contact: { name: string; phone: string } | null;
-  /** M3 proposal: «أنشأها فيصل · … · قبل يومين». */
+  contact: { name: string | null; phone: string | null } | null;
   createdAt: string;
-  /** M3 proposal: first step of «مسار المهمة» («انضممت · 18 نوفمبر»). */
+  /** Set for a seat on a free task (claimed, or added by its creator); null on assigned tasks. */
   myJoinedAt: string | null;
   attachments: FileRef[];
-  people: { id: number; name: string; gender: Gender; me: boolean; state: TaskState }[];
+  people: { id: number; name: string; gender: Gender | null; me: boolean; state: TaskState }[];
+  /** Only the current hand-in (no history). `submittedAt` is null once it was returned. */
   mySubmission: {
-    note: string;
+    note: string | null;
     link: string | null;
+    content: string | null;
     files: FileRef[];
-    submittedAt: string;
+    submittedAt: string | null;
     returnedAt: string | null;
     returnNote: string | null;
     approvedAt: string | null;
-    history: { note: string; submittedAt: string }[];
   } | null;
   canClaim: boolean;
   canLeave: boolean;
@@ -137,34 +165,29 @@ export interface TaskHistoryResponse {
   }[];
 }
 
-// ── Community, members, leaderboard, achievements (M4) ───────────────────────
-// "M4 proposal" fields aren't in the original contract; the designs need them.
+// ── Community, members, leaderboard, achievements ────────────────────────────
 
-/** M4 proposal: tells the app how to colour a role (amber leads, blue deputies). */
-export type RoleKind = 'president' | 'vice' | 'leader' | 'deputy' | 'member';
+export type RoleKind = 'president' | 'vice' | 'leader' | 'deputy' | 'advisor' | 'member';
 
+/** Never hours, bio, achievements or email. */
 export interface MemberCard {
   id: number;
   name: string;
-  gender: Gender;
-  committee: CommitteeRef;
-  role: string;
+  gender: Gender | null;
+  committee: CommitteeRef | null;
+  role: Role | string;
   league: League;
+  /** The viewer's own card only; null for everyone else. Needs the Authorization header. */
   photoUrl: string | null;
-  /** M4 proposal */
   roleKind: RoleKind;
 }
 
+/** Committees and teams, flat (teams are committees of their own). */
 export interface Committee extends CommitteeRef {
-  /** M4 proposal: display name («اللجنة التقنية», «لجنة الفعاليات»); `name` stays short («التقنية»). */
-  title: string;
   membersCount: number;
   leader: MemberCard | null;
   deputy: MemberCard | null;
-  teams: { id: number; name: string; membersCount: number }[];
   isMine: boolean;
-  /** M4 proposal: «طالبات وطلاب» badge on mixed committees. */
-  mixed: boolean;
 }
 
 export interface CommunityResponse {
@@ -174,37 +197,34 @@ export interface CommunityResponse {
 }
 
 export interface CommitteeDetail extends Committee {
-  description: string;
   leaders: MemberCard[];
   /** Sorted by league (highest first). Never hours (privacy rule 6). */
   members: MemberCard[];
 }
 
-export interface MemberDetail extends MemberCard {
-  bio: string | null;
-  /** Latest 3. */
-  achievements: Achievement[];
-  /** M4 proposal: «7 من 9» next to «آخر إنجازاتها». */
-  achievementsUnlocked: number;
-  achievementsTotal: number;
-}
+/** GET /members/{id}: a plain MemberCard. */
+export type MemberDetail = MemberCard;
 
+/** No hours: only the viewer's own hours leave the server. */
 export interface RankRow {
   position: number;
   id: number;
   name: string;
-  gender: Gender;
-  committee: CommitteeRef;
-  hours: number;
+  gender: Gender | null;
+  committee: CommitteeRef | null;
 }
 
 export interface LeaderboardResponse {
-  semester: string;
+  /** null before the club sets one (myHours then counts every approved hour) */
+  semester: { name: string; startsOn: string } | null;
   myHours: number;
   myLeague: League;
+  /** null at the top (diamond) */
   nextLeague: League | null;
   hoursToNext: number | null;
+  /** ≤10 rows: only members with approved hours this month are ranked */
   monthlyTop: RankRow[];
+  /** null when not ranked (heads, deputies, advisors, admins) or no hours this month */
   myPosition: number | null;
   myMonthHours: number;
   inRanking: boolean;
@@ -230,8 +250,12 @@ export interface LocalFile {
 
 /** POST /tasks/{id}/submit (multipart). */
 export interface SubmitInput {
+  /** ≤1000, optional */
   note: string;
+  /** a URL, ≤500 */
   link: string | null;
+  /** Required when the task `needsContent` (≤20000); null otherwise. */
+  content: string | null;
   /** New files, sent as `files[]`. */
   files: LocalFile[];
   /** M5 proposal: URLs of already-submitted files to keep when editing (`keepFiles[]`). */
@@ -280,9 +304,3 @@ export interface PushData {
   type?: NotificationType;
   taskId?: number;
 }
-
-/** M4 proposal: typed activity entries for «آخر النشاطات» (icon + «+3 ساعات»). */
-export type Activity =
-  | { type: 'task_approved'; text: string; at: string; hours: number }
-  | { type: 'task_joined'; text: string; at: string }
-  | { type: 'league_up'; text: string; at: string; league: League };

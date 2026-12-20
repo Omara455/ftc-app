@@ -18,7 +18,8 @@ type MyTaskFooter =
 type MyTaskCardProps = {
   title: string;
   state: TaskState;
-  hours: string;
+  /** null: no hours (an ongoing task, or none set yet) */
+  hours: string | null;
   footer?: MyTaskFooter;
   /** Offline (screen 19): chip, hours and title only, no chevron. */
   compact?: boolean;
@@ -40,9 +41,11 @@ export function MyTaskCard({ title, state, hours, footer, compact, onPress }: My
       <View style={styles.mineBody}>
         <View style={styles.between}>
           <StateChip state={state} />
-          <Txt size={12.5} weight="bold" color={color.highlight}>
-            {hours}
-          </Txt>
+          {hours ? (
+            <Txt size={12.5} weight="bold" color={color.highlight}>
+              {hours}
+            </Txt>
+          ) : null}
         </View>
         <Txt variant="cardTitle">{title}</Txt>
         {compact ? null : footer?.kind === 'deadline' ? (
@@ -93,15 +96,16 @@ export function MyTaskCard({ title, state, hours, footer, compact, onPress }: My
 
 type AvailableTaskCardProps = {
   title: string;
-  hours: string;
-  description?: string;
+  /** null: private once others took the task, or not set yet */
+  hours: string | null;
+  description?: string | null;
   /** Shared task: «مشتركة» chip + committee names («التقنية · الإعلامية»). */
   shared?: { committees: string };
   /** Single-committee task: committee chip. */
-  committee?: { name: string; key: string };
+  committee?: { name: string };
   when?: string;
   where?: string;
-  people?: { gender: 'male' | 'female' }[];
+  people?: { gender: 'male' | 'female' | null }[];
   joined?: number;
   capacity?: number | null;
   onPress?: () => void;
@@ -137,11 +141,11 @@ export function AvailableTaskCard({
             </Txt>
           </View>
         ) : committee ? (
-          <CommitteeChip label={committee.name} committeeKey={committee.key} />
+          <CommitteeChip label={committee.name} />
         ) : (
           <View />
         )}
-        <HoursChip label={hours} />
+        {hours ? <HoursChip label={hours} /> : null}
       </View>
 
       <Pressable

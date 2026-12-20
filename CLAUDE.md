@@ -8,9 +8,9 @@ Read these before writing code:
 | File | What it is |
 |---|---|
 | **Design (Claude Design artifact)** | https://claude.ai/artifact/UNWakGr4dtHSoDHWFqCSSG — 30 artboards numbered 01–30 + Foundations, with dev notes on the canvas. **This is the visual source of truth.** Read it for exact sizes, colours, radii and copy. |
-| **`docs/PROGRESS.md`** | **What's built (M0–M4), every approved decision, open items and what's next. Read it at the start of every session and update it at the end of every milestone.** |
+| **`docs/PROGRESS.md`** | **What's built (M0–M8), every approved decision, open items and what's next. Read it at the start of every session and update it at the end of every milestone.** |
 | `docs/SCREENS.md` | Every screen: route, purpose, data, actions, where it links to. |
-| `docs/API.md` | The `/api/mobile/v1` contract and response shapes. The backend lives in the **portal repo**, not here. |
+| `docs/API.md` | The `/api/mobile/v1` contract and response shapes, **as built**. It's a copy of the portal repo's `docs/mobile-api.md` (`FTC-Web`): copy it over when the portal changes, don't edit it here. Where the portal's rules and the app disagree, the portal wins. |
 | `docs/PLAN.md` | Build order and milestones. Follow it. |
 | `docs/RELEASE.md` | Builds, channels, versions, OTA updates, Sentry, store text, privacy policy, release checklist, and the real-API switch checklist. |
 | `src/theme/tokens.ts` | Design tokens as code. Copy into the app and never hard-code colours elsewhere. |
@@ -33,7 +33,7 @@ Read these before writing code:
 3. **Numbers/Latin inside Arabic:** wrap things like `+3` in a direction-isolated span (`writingDirection: 'ltr'`) so the sign stays on the correct side.
 4. **Colours only from `tokens.ts`.** `inkSoft #9A93B8` is the minimum for readable text; `inkMuted` is decorative only.
 5. **Touch targets ≥ 44pt.** Screen gutter 20. Radii 10 / 14 / 20 / sheet 28 / pill.
-6. **Privacy:** other members' hours appear *only* on the leaderboard top 10. Committee and member pages show league, never hours.
+6. **Privacy (the portal's rules):** other members' hours never appear anywhere, not even on the leaderboard (its top 10 is names and committees only). Committee and member pages show league, never hours, bio or achievements. Only my own hours are shown.
 7. **Same account as the portal.** No sign-up in the app. "Don't have an account?" links to `ftcksu.com/apply`. Password reset uses the portal's existing email link.
 8. **Phase 1 is read-only.** Join / leave / submit / edit profile / notifications are Phase 2. Until the endpoint exists, build the UI behind a feature flag (`src/config/flags.ts`) and use mock data from `src/mocks/`.
 9. **Every data screen has 4 states:** loading (skeleton — see screen 18), empty (screen 15), error, offline (screen 19: cached data + banner, write buttons disabled with a lock icon).

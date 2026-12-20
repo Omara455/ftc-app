@@ -54,17 +54,23 @@ export const JoinSheet = forwardRef<SheetRef, Props>(function JoinSheet({ task, 
             <Txt size={15} weight="bold" style={styles.flex}>
               {isolateLatin(task.title)}
             </Txt>
-            <Chip
-              label={hoursLabel(task.hours)}
-              fg={color.highlight}
-              bg={tint(color.accent, 0.14)}
-              size={12.5}
-              bold
-            />
+            {task.hours != null ? (
+              <Chip
+                label={hoursLabel(task.hours)}
+                fg={color.highlight}
+                bg={tint(color.accent, 0.14)}
+                size={12.5}
+                bold
+              />
+            ) : null}
           </View>
-          <Line icon={Calendar}>
-            {time ? `${weekdayDayMonth(task.deadline)} · ${time}` : weekdayDayMonth(task.deadline)}
-          </Line>
+          {task.deadline ? (
+            <Line icon={Calendar}>
+              {time
+                ? `${weekdayDayMonth(task.deadline)} · ${time}`
+                : weekdayDayMonth(task.deadline)}
+            </Line>
+          ) : null}
           {task.location ? <Line icon={MapPin}>{task.location}</Line> : null}
         </View>
       ) : null}

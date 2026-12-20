@@ -1,10 +1,11 @@
 // Screen 28: edit profile (Phase 2, flags.writes). Only the photo and the bio can change
 // (PATCH /me); name, university ID and committee are read-only and HR edits them in the portal.
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router } from 'expo-router';
 import { Camera, Lock } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useMe } from '@/api/hooks';
 import { useUpdateProfile } from '@/api/mutations';
@@ -19,12 +20,30 @@ import { TextField } from '@/components/TextField';
 import { Ltr, Txt } from '@/components/Txt';
 import { flags } from '@/config/flags';
 import { ar } from '@/i18n/ar';
+import { roleLabel } from '@/i18n/roles';
 import { useScreenInsets } from '@/lib/insets';
 import { useIsOffline } from '@/lib/network';
 import { color, radius, space } from '@/theme/tokens';
 
 const t = ar.editProfile;
-const BIO_MAX = 160;
+// The portal's limits (API.md, change 27): bio ≤280; photo JPG/PNG, ≤2 MB, 200–2000 px a side
+const BIO_MAX = 280;
+const PHOTO_MIN = 200;
+const PHOTO_SIDE = 1024; // resized to this, well inside 2000 px and 2 MB as JPEG
+
+/**
+ * Makes a picked photo fit the portal's rules: a square JPEG, at most PHOTO_SIDE a side.
+ * Returns null when it's smaller than the portal accepts.
+ */
+async function preparePhoto(a: ImagePicker.ImagePickerAsset): Promise<LocalFile | null> {
+  if (Math.min(a.width, a.height) < PHOTO_MIN) return null;
+  const ctx = ImageManipulator.manipulate(a.uri);
+  if (Math.max(a.width, a.height) > PHOTO_SIDE) ctx.resize({ width: PHOTO_SIDE });
+  const out = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+  // Web uploads need the bytes (FormData takes a Blob there)
+  const file = Platform.OS === 'web' ? await (await fetch(out.uri)).blob() : undefined;
+  return { uri: out.uri, name: 'photo.jpg', size: file?.size ?? 0, mimeType: 'image/jpeg', file };
+}
 
 export default function EditProfile() {
   const me = useMe().data;
@@ -39,6 +58,7 @@ function Form({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const update = useUpdateProfile();
   const [bio, setBio] = useState(me.bio ?? '');
   const [photo, setPhoto] = useState<LocalFile | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/account'));
 
@@ -50,14 +70,10 @@ function Form({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       quality: 0.8,
     });
     if (res.canceled) return;
-    const a = res.assets[0];
-    setPhoto({
-      uri: a.uri,
-      name: a.fileName ?? 'photo.jpg',
-      size: a.fileSize ?? 0,
-      mimeType: a.mimeType ?? 'image/jpeg',
-      file: a.file,
-    });
+    setPhotoError(null);
+    const prepared = await preparePhoto(res.assets[0]);
+    if (prepared) setPhoto(prepared);
+    else setPhotoError(t.photoTooSmall);
   }
 
   function save() {
@@ -135,6 +151,11 @@ function Form({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
             disabled={offline}
             style={styles.center}
           />
+          {photoError ? (
+            <Txt size={12.5} weight="regular" color={color.dangerText} align="center">
+              {photoError}
+            </Txt>
+          ) : null}
         </View>
 
         <TextField
@@ -154,7 +175,9 @@ function Form({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
           <ReadOnlyRow label={t.universityId} value={<Ltr>{me.universityId}</Ltr>} divider />
           <ReadOnlyRow
             label={t.committeeRole}
-            value={`${me.committee.name} · ${me.role}`}
+            value={[me.committee?.name, roleLabel(me.role, me.committee, me.gender)]
+              .filter(Boolean)
+              .join(' · ')}
             divider
           />
         </View>

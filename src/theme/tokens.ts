@@ -84,25 +84,43 @@ export function leagueFor(hours: number): League {
 // `text` = chip label colour (a lighter shade of `fg`); chip background = tint(fg, 0.14),
 // except tech, which uses the brand tint as in the artboards. projects/finance text shades
 // are not in any artboard yet (slate-300 / yellow-300 picked to match the others).
-export const committee = {
-  tech: {
+// Committees and teams by the portal's Arabic name (CommitteeRef.id). The first eight are from
+// the design; the other seven (teams that became committees, and الفعاليات (بنات)) take the
+// colour of the committee they used to sit under, with an icon of their own (M8, owner review).
+type CommitteeStyle = { fg: string; text: string; bg?: string; icon: string };
+const pink = { fg: '#F472B6', text: '#F9A8D4' };
+const orange = { fg: '#FB923C', text: '#FDBA74' };
+const green = { fg: '#4ADE80', text: '#86EFAC' };
+export const committee: Record<string, CommitteeStyle> = {
+  التقنية: { fg: '#B49BF5', text: '#C4A5FF', bg: 'rgba(116,73,194,0.18)', icon: 'Code' },
+  الفعاليات: { ...pink, icon: 'PartyPopper' },
+  'الفعاليات (بنات)': { ...pink, icon: 'PartyPopper' },
+  التصميم: { ...pink, icon: 'Palette' },
+  الابتكار: { fg: '#FBBF24', text: '#FCD34D', icon: 'Lightbulb' },
+  'العلاقات العامة': { fg: '#60A5FA', text: '#93C5FD', icon: 'Handshake' },
+  الإعلامية: { ...orange, icon: 'Megaphone' },
+  التسويق: { ...orange, icon: 'TrendingUp' },
+  'كتابة المحتوى': { ...orange, icon: 'PenLine' },
+  'التصوير والمونتاج': { ...orange, icon: 'Camera' },
+  'الموارد البشرية': { ...green, icon: 'Users' },
+  'شؤون الأعضاء': { ...green, icon: 'UserCheck' },
+  المقر: { ...green, icon: 'Building2' },
+  'إدارة المشاريع': { fg: '#94A3B8', text: '#CBD5E1', icon: 'FolderKanban' },
+  المالية: { fg: '#FACC15', text: '#FDE047', icon: 'Wallet' },
+};
+/** Style for a committee name; unknown names (a new committee) get the brand look. */
+export const committeeStyle = (name: string | null | undefined): CommitteeStyle =>
+  (name ? committee[name] : undefined) ?? {
     fg: '#B49BF5',
     text: '#C4A5FF',
     bg: 'rgba(116,73,194,0.18)',
-    label: 'التقنية',
-    icon: 'Code',
-  },
-  events: { fg: '#F472B6', text: '#F9A8D4', label: 'الفعاليات', icon: 'PartyPopper' },
-  innovation: { fg: '#FBBF24', text: '#FCD34D', label: 'الابتكار', icon: 'Lightbulb' },
-  pr: { fg: '#60A5FA', text: '#93C5FD', label: 'العلاقات العامة', icon: 'Handshake' },
-  media: { fg: '#FB923C', text: '#FDBA74', label: 'الإعلامية', icon: 'Megaphone' },
-  hr: { fg: '#4ADE80', text: '#86EFAC', label: 'الموارد البشرية', icon: 'Users' },
-  projects: { fg: '#94A3B8', text: '#CBD5E1', label: 'إدارة المشاريع', icon: 'FolderKanban' },
-  finance: { fg: '#FACC15', text: '#FDE047', label: 'المالية', icon: 'Wallet' },
-} as const;
+    icon: 'Users',
+  };
 
 // Avatar ring by gender (as in the portal)
 export const avatarRing = { female: '#F0ABFC', male: '#93C5FD' } as const;
+/** Ring and glyph colour when the portal has no gender for someone (gender: null). */
+export const avatarRingNeutral = '#B49BF5';
 
 // Tinted background for any accent colour: tint('#4ADE80', 0.14)
 export function tint(hex: string, alpha = 0.14): string {

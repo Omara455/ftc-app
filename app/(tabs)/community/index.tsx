@@ -1,7 +1,6 @@
 // Screen 20: community — counts, search, club leadership, my committee, all committees.
 import { router } from 'expo-router';
 import { Users } from 'lucide-react-native';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useCommunity } from '@/api/hooks';
@@ -15,23 +14,16 @@ import { committeesLabel, membersLabel, teamsLabel } from '@/i18n/format';
 import { useIsOffline } from '@/lib/network';
 import { color, radius } from '@/theme/tokens';
 
-const openCommittee = (id: number) => router.push(`/community/committee/${id}`);
+/** Committees are addressed by their Arabic name; the router encodes it. */
+const openCommittee = (name: string) =>
+  router.push({ pathname: '/community/committee/[id]', params: { id: name } });
 const openMember = (id: number) => router.push(`/community/member/${id}`);
 
 export default function Community() {
   const query = useCommunity();
   const offline = useIsOffline();
   const banner = useOfflineBanner(query);
-  const [open, setOpen] = useState<Set<number>>(new Set());
   const counts = query.data?.counts;
-
-  const toggle = (id: number) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   return (
     <TabScreen
@@ -80,8 +72,6 @@ export default function Community() {
                     key={c.id}
                     c={c}
                     first={i === 0}
-                    expanded={open.has(c.id)}
-                    onToggle={() => toggle(c.id)}
                     onPress={() => openCommittee(c.id)}
                   />
                 ))}
